@@ -4,9 +4,12 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "predev": "tsx scripts/sync-images.ts",
     "build": "prisma generate && next build",
+    "prebuild": "tsx scripts/sync-images.ts",
     "start": "next start",
     "lint": "eslint",
+    "sync-images": "tsx scripts/sync-images.ts",
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
@@ -20,7 +23,8 @@
     "dotenv": "^18.0.10",
     "next": "16.5.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

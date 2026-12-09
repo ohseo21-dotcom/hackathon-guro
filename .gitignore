@@ -46,3 +46,6 @@ next-env.d.ts
 # sqlite
 *.db
 *.db-journal
+
+# 엑셀 폴더에서 복사되는 사진 (npm run sync-images)
+/public/images
