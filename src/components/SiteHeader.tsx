@@ -3,17 +3,18 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useExcelLive } from "./live/ExcelLiveProvider";
-import { NAV_ITEMS } from "./nav";
+import { navFor } from "./nav";
 
 /**
  * 모든 페이지 공통 메뉴
  * - 손님: 홈 / 샘플세일
- * - 관리자 로그인 후: 재고현황 / 홍보계정 / 광고 인사이트 + 로그아웃
+ * - 바이어 링크: + 재고 카탈로그
+ * - 관리자 로그인 후: + 재고현황 / 홍보계정 / 광고 인사이트 + 로그아웃
  */
 export function SiteHeader() {
   const pathname = usePathname();
-  const { isAdmin } = useExcelLive();
-  const items = NAV_ITEMS.filter((item) => !item.admin || isAdmin);
+  const { isAdmin, role } = useExcelLive();
+  const items = navFor(role);
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 

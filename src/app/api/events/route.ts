@@ -1,52 +1,48 @@
 import { connection } from "next/server";
-import { isAdminRequest } from "@/lib/admin-auth";
-import { publicSnapshot } from "@/lib/excel/respond";
+import { isActiveBuyer } from "@/lib/buyers";
+import { snapshotFor } from "@/lib/excel/respond";
 import { getAllSnapshots, LIVE_WATCH_ENABLED, subscribe, type StoreEvent } from "@/lib/excel/store";
+import { getViewer } from "@/lib/viewer";
 
 /**
  * GET /api/events — Server-Sent Events
  * 연결하면 현재 데이터(snapshot)를 한 번 보내고, 엑셀이 저장될 때마다 update를 보냅니다.
  * 감시가 꺼진 환경(Vercel 등)에서는 snapshot만 보내고 연결을 닫습니다 (live: false).
- * 손님에게는 샘플세일 데이터만(내부 정보 제외) 보내고, 재고·구매 문의 알림은 관리자에게만 보냅니다.
+ *
+ * 보는 사람에 따라 보내는 내용이 다릅니다.
+ * - 관리자: 전체 + 구매 문의 알림
+ * - 바이어 링크: 샘플·재고(수량만). 링크가 차단되면 연결을 끊습니다.
+ * - 손님: 샘플세일 데이터만 (내부 정보 제외)
  */
 export async function GET(request: Request) {
   await connection();
   const encoder = new TextEncoder();
-  const admin = isAdminRequest(request);
+  const viewer = await getViewer(request);
   const initial = await getAllSnapshots();
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
+      let closed = false;
       const send = (event: string, data: unknown) => {
+        if (closed) return;
         controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
       };
 
-      send(
-        "snapshot",
-        admin
-          ? { live: LIVE_WATCH_ENABLED, admin, ...initial }
-          : { live: LIVE_WATCH_ENABLED, admin, samples: publicSnapshot(initial.samples) },
-      );
+      send("snapshot", {
+        live: LIVE_WATCH_ENABLED,
+        role: viewer.role,
+        admin: viewer.role === "admin",
+        samples: snapshotFor(initial.samples, viewer),
+        inventory: snapshotFor(initial.inventory, viewer) ?? undefined,
+      });
       if (!LIVE_WATCH_ENABLED) {
         controller.close();
         return;
       }
 
-      const unsubscribe = subscribe((event: StoreEvent) => {
-        if (event.type === "orders") {
-          if (admin) send("orders", { count: event.count });
-        } else if (admin) {
-          send("update", event.snapshot);
-        } else if (event.snapshot.kind === "samples") {
-          send("update", publicSnapshot(event.snapshot));
-        }
-      });
-      // 프록시 등이 연결을 끊지 않도록 25초마다 빈 주석을 보냅니다.
-      const heartbeat = setInterval(() => {
-        controller.enqueue(encoder.encode(`: ping\n\n`));
-      }, 25_000);
-
-      request.signal.addEventListener("abort", () => {
+      const close = () => {
+        if (closed) return;
+        closed = true;
         clearInterval(heartbeat);
         unsubscribe();
         try {
@@ -54,7 +50,27 @@ export async function GET(request: Request) {
         } catch {
           // 이미 닫힘
         }
+      };
+
+      const unsubscribe = subscribe(async (event: StoreEvent) => {
+        if (event.type === "orders") {
+          if (viewer.role === "admin") send("orders", { count: event.count });
+          return;
+        }
+        // 바이어 링크가 그사이 차단되었으면 더 보내지 않고 끊습니다.
+        if (viewer.role === "buyer" && !(await isActiveBuyer(viewer.buyerId).catch(() => false))) {
+          close();
+          return;
+        }
+        const snap = snapshotFor(event.snapshot, viewer);
+        if (snap) send("update", snap);
       });
+      // 프록시 등이 연결을 끊지 않도록 25초마다 빈 주석을 보냅니다.
+      const heartbeat = setInterval(() => {
+        if (!closed) controller.enqueue(encoder.encode(`: ping\n\n`));
+      }, 25_000);
+
+      request.signal.addEventListener("abort", close);
     },
   });
 

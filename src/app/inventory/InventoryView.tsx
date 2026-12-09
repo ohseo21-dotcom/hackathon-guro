@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useExcelLive } from "@/components/live/ExcelLiveProvider";
 import { ExcelProblem } from "@/components/live/ExcelProblem";
@@ -9,6 +10,7 @@ import { Modal } from "@/components/Modal";
 import type { InventoryItem, SizeKey } from "@/lib/excel/types";
 import { clock, num, won } from "@/lib/format";
 import { inventorySummary, LOW_STOCK, qtyTone } from "@/lib/inventory-stats";
+import { BuyerLinksPanel } from "./BuyerLinksPanel";
 import { OrdersPanel } from "./OrdersPanel";
 
 const SIZES: SizeKey[] = ["S", "M", "L", "XL"];
@@ -81,7 +83,7 @@ export function InventoryView() {
   const [location, setLocation] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" } | null>(null);
   const [preview, setPreview] = useState<InventoryItem | null>(null);
-  const [tab, setTab] = useState<"stock" | "orders">("stock");
+  const [tab, setTab] = useState<"stock" | "orders" | "buyers">("stock");
   const [orderCount, setOrderCount] = useState<number | null>(null);
 
   const categories = useMemo(() => [...new Set(items.map((i) => i.category))].filter(Boolean), [items]);
@@ -128,15 +130,21 @@ export function InventoryView() {
             {inventory?.data && ` · ${clock(inventory.data.readAt)} 읽음`}
           </p>
         </div>
-        <LiveStatus />
+        <div className="flex flex-col items-end gap-1">
+          <LiveStatus />
+          <Link href="/stock" className="text-sm font-medium text-navy hover:underline">
+            바이어용 카탈로그 보기 →
+          </Link>
+        </div>
       </div>
 
-      {/* 탭: 재고 목록 / 구매 문의 목록 */}
-      <div className="mt-5 flex gap-1 border-b border-zinc-200" role="tablist">
+      {/* 탭: 재고 목록 / 구매 문의 목록 / 바이어 링크 */}
+      <div className="mt-5 flex gap-1 overflow-x-auto border-b border-zinc-200 [scrollbar-width:none]" role="tablist">
         {(
           [
             ["stock", "재고 목록"],
             ["orders", `구매 문의 목록${orderCount !== null ? ` (${orderCount})` : ""}`],
+            ["buyers", "바이어 링크"],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -145,7 +153,7 @@ export function InventoryView() {
             role="tab"
             aria-selected={tab === key}
             onClick={() => setTab(key)}
-            className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-medium ${
+            className={`-mb-px shrink-0 border-b-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap ${
               tab === key ? "border-navy text-navy" : "border-transparent text-zinc-500 hover:text-navy"
             }`}
           >
@@ -154,7 +162,9 @@ export function InventoryView() {
         ))}
       </div>
 
-      {tab === "orders" ? (
+      {tab === "buyers" ? (
+        <BuyerLinksPanel />
+      ) : tab === "orders" ? (
         <OrdersPanel onCount={setOrderCount} />
       ) : !inventory ? (
         <p className="mt-10 text-center text-zinc-500">재고 데이터를 불러오는 중…</p>

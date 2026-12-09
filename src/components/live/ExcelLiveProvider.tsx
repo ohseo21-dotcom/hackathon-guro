@@ -36,9 +36,13 @@ type LiveContextValue = {
   isHighlighted: (kind: ExcelKind, key: string) => boolean;
   /** 새 구매 문의가 들어올 때마다 1씩 증가 (문의 목록 다시 불러오기용) */
   ordersVersion: number;
+  /** 보는 사람: 관리자 / 바이어 링크 / 손님. 확인 전에는 null */
+  role: ViewerRole | null;
   /** 관리자 로그인 여부. 확인 전에는 null */
   isAdmin: boolean | null;
 };
+
+export type ViewerRole = "admin" | "buyer" | "guest";
 
 const LiveContext = createContext<LiveContextValue | null>(null);
 
@@ -87,8 +91,12 @@ export function ExcelLiveProvider({ children }: { children: ReactNode }) {
   const [lastUpdate, setLastUpdate] = useState<LastUpdate | null>(null);
   const [highlights, setHighlights] = useState<Record<string, number>>({});
   const [ordersVersion, setOrdersVersion] = useState(0);
-  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
-  const isAdminRef = useRef(false);
+  const [role, setRoleState] = useState<ViewerRole | null>(null);
+  const roleRef = useRef<ViewerRole>("guest");
+  const setRole = useCallback((next: ViewerRole) => {
+    roleRef.current = next;
+    setRoleState(next);
+  }, []);
   const snapshotsRef = useRef<Snapshots>({});
 
   /** 새 데이터를 받았을 때: 비교 → 강조·알림 → 저장 */
@@ -138,8 +146,8 @@ export function ExcelLiveProvider({ children }: { children: ReactNode }) {
       if (pollTimer || closed) return;
       setMode("polling");
       const poll = async () => {
-        // 재고는 관리자만 받을 수 있습니다.
-        const kinds = isAdminRef.current ? (["inventory", "samples"] as const) : (["samples"] as const);
+        // 재고는 관리자와 바이어 링크만 받을 수 있습니다.
+        const kinds = roleRef.current === "guest" ? (["samples"] as const) : (["inventory", "samples"] as const);
         for (const kind of kinds) {
           try {
             const res = await fetch(`/api/${kind}`, { cache: "no-store" });
@@ -170,10 +178,9 @@ export function ExcelLiveProvider({ children }: { children: ReactNode }) {
       void (async () => {
         try {
           const session = await (await fetch("/api/admin/session", { cache: "no-store" })).json();
-          isAdminRef.current = !!session.admin;
-          setIsAdmin(!!session.admin);
+          setRole(session.role === "admin" || session.role === "buyer" ? session.role : "guest");
         } catch {
-          setIsAdmin(false);
+          setRole("guest");
         }
         void poll();
       })();
@@ -184,17 +191,23 @@ export function ExcelLiveProvider({ children }: { children: ReactNode }) {
     es.addEventListener("snapshot", (e) => {
       const body = JSON.parse((e as MessageEvent).data) as {
         live: boolean;
-        admin: boolean;
-        /** 관리자에게만 옵니다 */
+        role: ViewerRole;
+        /** 관리자와 바이어 링크에게만 옵니다 */
         inventory?: Snapshot<"inventory">;
         samples: Snapshot<"samples">;
       };
       const first = !received;
       received = true;
+      setRole(body.role);
       // 재연결로 다시 받은 snapshot은 그 사이 바뀐 내용을 강조하기 위해 update처럼 비교합니다.
-      isAdminRef.current = body.admin;
-      setIsAdmin(body.admin);
-      if (body.inventory) apply(body.inventory, first && !snapshotsRef.current.inventory);
+      if (body.inventory) {
+        apply(body.inventory, first && !snapshotsRef.current.inventory);
+      } else if (snapshotsRef.current.inventory) {
+        // 바이어 링크가 차단되는 등 권한이 없어지면 갖고 있던 재고 데이터도 지웁니다.
+        const { inventory: _removed, ...rest } = snapshotsRef.current; // eslint-disable-line @typescript-eslint/no-unused-vars
+        snapshotsRef.current = rest;
+        setSnapshots(rest);
+      }
       apply(body.samples, first && !snapshotsRef.current.samples);
       if (body.live) {
         setMode("live");
@@ -221,7 +234,7 @@ export function ExcelLiveProvider({ children }: { children: ReactNode }) {
       es.close();
       clearInterval(pollTimer);
     };
-  }, [apply]);
+  }, [apply, setRole]);
 
   const isHighlighted = useCallback(
     (kind: ExcelKind, key: string) => (highlights[`${kind}:${key}`] ?? 0) > Date.now(),
@@ -237,9 +250,10 @@ export function ExcelLiveProvider({ children }: { children: ReactNode }) {
       dismissUpdate: () => setLastUpdate(null),
       isHighlighted,
       ordersVersion,
-      isAdmin,
+      role,
+      isAdmin: role === null ? null : role === "admin",
     }),
-    [snapshots, mode, lastUpdate, isHighlighted, ordersVersion, isAdmin],
+    [snapshots, mode, lastUpdate, isHighlighted, ordersVersion, role],
   );
 
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;

@@ -58,3 +58,7 @@ next-env.d.ts
 /data/orders.json.tmp
 /data/analytics.json
 /data/analytics.json.tmp
+
+# 바이어 링크(비밀 링크 값) — 절대 git에 올리지 않음
+/data/buyers.json
+/data/buyers.json.tmp

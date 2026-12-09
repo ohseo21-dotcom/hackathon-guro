@@ -11,8 +11,14 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 export const ADMIN_COOKIE = "nulook_admin";
 export const SESSION_HOURS = 12;
 
+/** 바이어 링크로 들어온 사람의 쿠키 (재고 카탈로그 /stock 전용) */
+export const BUYER_COOKIE = "nulook_buyer";
+export const BUYER_SESSION_DAYS = 30;
+
 /** 로그인이 필요한 화면 (proxy.ts의 matcher와 같게 유지) */
 export const ADMIN_PAGES = ["/inventory", "/promo", "/insights", "/live"] as const;
+/** 관리자 또는 바이어 링크로 들어온 사람만 볼 수 있는 화면 */
+export const BUYER_PAGES = ["/stock"] as const;
 
 function password(): string | null {
   const pw = process.env.ADMIN_PASSWORD?.trim();
@@ -29,7 +35,7 @@ function sign(payload: string, pw: string) {
   return createHmac("sha256", signingKey(pw)).update(payload).digest("base64url");
 }
 
-function safeEqual(a: string, b: string) {
+export function safeEqual(a: string, b: string) {
   // 길이가 달라도 같은 시간이 걸리도록 해시끼리 비교합니다.
   const ha = createHash("sha256").update(a).digest();
   const hb = createHash("sha256").update(b).digest();
@@ -60,7 +66,7 @@ export function verifySessionToken(token: string | undefined | null, now = Date.
   return safeEqual(signature, sign(expires, pw));
 }
 
-function cookieFrom(header: string | null, name: string): string | null {
+export function cookieFrom(header: string | null, name: string): string | null {
   if (!header) return null;
   for (const part of header.split(";")) {
     const eq = part.indexOf("=");
@@ -72,6 +78,29 @@ function cookieFrom(header: string | null, name: string): string | null {
 /** API에서 사용: 이 요청이 관리자 로그인 상태인가 */
 export function isAdminRequest(request: Request): boolean {
   return verifySessionToken(cookieFrom(request.headers.get("cookie"), ADMIN_COOKIE));
+}
+
+/**
+ * 바이어 쿠키 값: "바이어ID.만료시각.서명"
+ * 서명 키는 관리자 비밀번호에서 만들기 때문에, 비밀번호를 바꾸면 바이어도 링크를 다시 열어야 합니다.
+ * (차단 여부는 서명과 별개로 lib/viewer.ts에서 매번 확인합니다)
+ */
+export function createBuyerToken(buyerId: string, now = Date.now()): string {
+  const pw = password();
+  if (!pw) throw new Error("ADMIN_PASSWORD가 설정되지 않았습니다.");
+  const payload = `${buyerId}.${now + BUYER_SESSION_DAYS * 86_400_000}`;
+  return `${payload}.${sign(`buyer:${payload}`, pw)}`;
+}
+
+/** 서명·만료만 확인하고 바이어 ID를 돌려줍니다. 틀리면 null */
+export function verifyBuyerToken(token: string | undefined | null, now = Date.now()): string | null {
+  const pw = password();
+  if (!pw || !token) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [id, expires, signature] = parts;
+  if (!/^[a-z0-9-]{1,40}$/i.test(id) || !/^\d+$/.test(expires) || Number(expires) < now) return null;
+  return safeEqual(signature, sign(`buyer:${id}.${expires}`, pw)) ? id : null;
 }
 
 export const sessionCookieOptions = {

@@ -37,6 +37,9 @@ export const nulookConfig = {
   /** 실제 방문 기록 파일 (/sale 방문 수, 홍보 유입 수). 개인정보 없이 시간대별 숫자만 저장합니다. */
   analyticsFile: "data/analytics.json",
 
+  /** 바이어 링크 저장 파일 (재고 카탈로그 /stock 접속용). 비밀 링크가 들어 있어 git에 올리지 않습니다. */
+  buyersFile: "data/buyers.json",
+
   /** 가상 홍보 계정 (/promo). 실제 SNS와 연결되지 않는 데모용입니다. */
   promo: {
     account: "nulook_samplesale",
