@@ -141,10 +141,14 @@ export async function findBuyerByToken(token: string): Promise<Buyer | null> {
   return buyer && !buyer.revokedAt ? buyer : null;
 }
 
-/** 쿠키에 적힌 바이어가 아직 유효한지 (차단·삭제되면 false) */
-export async function isActiveBuyer(id: string): Promise<boolean> {
+/** 쿠키에 적힌 바이어가 아직 유효하면 그 바이어 (차단·삭제되면 null) */
+export async function getActiveBuyer(id: string): Promise<Buyer | null> {
   const buyer = (await readBuyers()).find((b) => b.id === id);
-  return !!buyer && !buyer.revokedAt;
+  return buyer && !buyer.revokedAt ? buyer : null;
+}
+
+export async function isActiveBuyer(id: string): Promise<boolean> {
+  return (await getActiveBuyer(id)) !== null;
 }
 
 /** 마지막 접속 기록 (실패해도 무시) */

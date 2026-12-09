@@ -36,7 +36,9 @@ export type Snapshot<K extends ExcelKind = ExcelKind> = {
 export type StoreEvent =
   | { type: "update"; snapshot: Snapshot }
   /** 새 구매 문의가 저장됨 */
-  | { type: "orders"; count: number };
+  | { type: "orders"; count: number }
+  /** 바이어 오더 요청이 새로 들어오거나 상태가 바뀜 */
+  | { type: "buyerOrders"; count: number };
 type Listener = (event: StoreEvent) => void;
 
 /** Vercel 같은 서버리스 환경에서는 파일이 바뀌지 않고 감시도 유지되지 않으므로 끕니다. */

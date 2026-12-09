@@ -36,6 +36,8 @@ type LiveContextValue = {
   isHighlighted: (kind: ExcelKind, key: string) => boolean;
   /** 새 구매 문의가 들어올 때마다 1씩 증가 (문의 목록 다시 불러오기용) */
   ordersVersion: number;
+  /** 바이어 오더 요청이 들어오거나 바뀔 때마다 1씩 증가 (관리자 화면용) */
+  buyerOrdersVersion: number;
   /** 보는 사람: 관리자 / 바이어 링크 / 손님. 확인 전에는 null */
   role: ViewerRole | null;
   /** 관리자 로그인 여부. 확인 전에는 null */
@@ -91,6 +93,7 @@ export function ExcelLiveProvider({ children }: { children: ReactNode }) {
   const [lastUpdate, setLastUpdate] = useState<LastUpdate | null>(null);
   const [highlights, setHighlights] = useState<Record<string, number>>({});
   const [ordersVersion, setOrdersVersion] = useState(0);
+  const [buyerOrdersVersion, setBuyerOrdersVersion] = useState(0);
   const [role, setRoleState] = useState<ViewerRole | null>(null);
   const roleRef = useRef<ViewerRole>("guest");
   const setRole = useCallback((next: ViewerRole) => {
@@ -220,6 +223,7 @@ export function ExcelLiveProvider({ children }: { children: ReactNode }) {
       apply(JSON.parse((e as MessageEvent).data) as Snapshot, false);
     });
     es.addEventListener("orders", () => setOrdersVersion((v) => v + 1));
+    es.addEventListener("buyerOrders", () => setBuyerOrdersVersion((v) => v + 1));
     es.onerror = () => {
       if (es.readyState === EventSource.CLOSED || !received) {
         // 한 번도 연결되지 않았거나 완전히 끊긴 경우 → 자동 조회로 대신합니다.
@@ -250,10 +254,11 @@ export function ExcelLiveProvider({ children }: { children: ReactNode }) {
       dismissUpdate: () => setLastUpdate(null),
       isHighlighted,
       ordersVersion,
+      buyerOrdersVersion,
       role,
       isAdmin: role === null ? null : role === "admin",
     }),
-    [snapshots, mode, lastUpdate, isHighlighted, ordersVersion, role],
+    [snapshots, mode, lastUpdate, isHighlighted, ordersVersion, buyerOrdersVersion, role],
   );
 
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useExcelLive } from "@/components/live/ExcelLiveProvider";
 import { ExcelProblem } from "@/components/live/ExcelProblem";
 import { LiveStatus } from "@/components/live/LiveStatus";
@@ -11,6 +11,7 @@ import type { InventoryItem, SizeKey } from "@/lib/excel/types";
 import { clock, num, won } from "@/lib/format";
 import { inventorySummary, LOW_STOCK, qtyTone } from "@/lib/inventory-stats";
 import { BuyerLinksPanel } from "./BuyerLinksPanel";
+import { BuyerOrdersPanel } from "./BuyerOrdersPanel";
 import { OrdersPanel } from "./OrdersPanel";
 
 const SIZES: SizeKey[] = ["S", "M", "L", "XL"];
@@ -75,7 +76,7 @@ function Thumb({ item, size, onOpen }: { item: InventoryItem; size: number; onOp
 }
 
 export function InventoryView() {
-  const { inventory, isHighlighted } = useExcelLive();
+  const { inventory, isHighlighted, buyerOrdersVersion } = useExcelLive();
   const items = useMemo(() => inventory?.data?.items ?? [], [inventory]);
 
   const [query, setQuery] = useState("");
@@ -83,8 +84,23 @@ export function InventoryView() {
   const [location, setLocation] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" } | null>(null);
   const [preview, setPreview] = useState<InventoryItem | null>(null);
-  const [tab, setTab] = useState<"stock" | "orders" | "buyers">("stock");
+  const [tab, setTab] = useState<"stock" | "orders" | "buyerOrders" | "buyers">("stock");
   const [orderCount, setOrderCount] = useState<number | null>(null);
+  const [buyerOrderCount, setBuyerOrderCount] = useState<number | null>(null);
+
+  // 바이어 오더 탭에 '새 요청' 개수를 보여 주려고, 탭을 열지 않아도 개수만 받아 둡니다.
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/buyer-orders", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((b) => {
+        if (alive && b.ok) setBuyerOrderCount(b.orders.filter((o: { status: string }) => o.status === "new").length);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [buyerOrdersVersion]);
 
   const categories = useMemo(() => [...new Set(items.map((i) => i.category))].filter(Boolean), [items]);
   const locations = useMemo(
@@ -138,12 +154,13 @@ export function InventoryView() {
         </div>
       </div>
 
-      {/* 탭: 재고 목록 / 구매 문의 목록 / 바이어 링크 */}
+      {/* 탭: 재고 목록 / 구매 문의 목록 / 바이어 오더 / 바이어 링크 */}
       <div className="mt-5 flex gap-1 overflow-x-auto border-b border-zinc-200 [scrollbar-width:none]" role="tablist">
         {(
           [
             ["stock", "재고 목록"],
             ["orders", `구매 문의 목록${orderCount !== null ? ` (${orderCount})` : ""}`],
+            ["buyerOrders", `바이어 오더${buyerOrderCount ? ` (새 ${buyerOrderCount})` : ""}`],
             ["buyers", "바이어 링크"],
           ] as const
         ).map(([key, label]) => (
@@ -164,6 +181,8 @@ export function InventoryView() {
 
       {tab === "buyers" ? (
         <BuyerLinksPanel />
+      ) : tab === "buyerOrders" ? (
+        <BuyerOrdersPanel onCount={setBuyerOrderCount} />
       ) : tab === "orders" ? (
         <OrdersPanel onCount={setOrderCount} />
       ) : !inventory ? (

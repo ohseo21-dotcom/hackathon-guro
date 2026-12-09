@@ -19,6 +19,8 @@ import {
   type StyleGroup,
 } from "@/lib/stock-catalog";
 import { nulookConfig } from "@/nulook.config";
+import { cartKey, useOrderCart, type CartSize, type OrderCartApi } from "./order-cart";
+import { OrderBar, OrderSheet } from "./OrderSheet";
 
 const ALL = "전체";
 type Sort = "stock" | "name";
@@ -41,6 +43,8 @@ export function StockView() {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("stock");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
+  const cart = useOrderCart();
 
   // 주소로 상품 바로 열기 (/stock?style=NK-TS)
   useEffect(() => {
@@ -191,7 +195,17 @@ export function StockView() {
         )}
       </section>
 
-      <StyleDetail style={selected} onClose={() => setSelectedId(null)} isHighlighted={(code) => isHighlighted("inventory", code)} />
+      <StyleDetail
+        style={selected}
+        onClose={() => setSelectedId(null)}
+        isHighlighted={(code) => isHighlighted("inventory", code)}
+        cart={cart}
+        onOpenCart={() => setCartOpen(true)}
+      />
+      {/* 오더 목록: 아래에 떠 있는 막대 + 확인·요청 창 */}
+      {cart.lineCount > 0 && <div className="h-20" />}
+      {!selected && !cartOpen && <OrderBar cart={cart} onOpen={() => setCartOpen(true)} />}
+      <OrderSheet open={cartOpen} onClose={() => setCartOpen(false)} cart={cart} items={items} styles={styles} />
     </main>
   );
 }
@@ -287,20 +301,60 @@ function StyleDetail({
   style,
   onClose,
   isHighlighted,
+  cart,
+  onOpenCart,
 }: {
   style: StyleGroup | null;
   onClose: () => void;
   isHighlighted: (code: string) => boolean;
+  cart: OrderCartApi;
+  onOpenCart: () => void;
 }) {
   const [pickedCode, setPickedCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  /** 수량 입력 중인가 + 입력값 ("품번|사이즈" → 글자) */
+  const [draft, setDraft] = useState<Record<string, string> | null>(null);
+  const [added, setAdded] = useState(false);
   const picked = style?.variants.find((v) => v.code === pickedCode) ?? style?.cover ?? null;
   const columns = style?.isFreeSize ? (["S"] as const) : SIZES;
+  const sizeKeyOf = (s: (typeof SIZES)[number]): CartSize => (style?.isFreeSize ? "FREE" : s);
+  const draftQty = (key: string) => Math.max(0, Math.floor(Number(draft?.[key]) || 0));
+  const inCart = style ? style.variants.reduce((sum, v) => sum + columns.reduce((s2, s) => s2 + (cart.cart[cartKey(v.code, sizeKeyOf(s))] ?? 0), 0), 0) : 0;
 
   const close = () => {
     setPickedCode(null);
     setCopied(false);
+    setDraft(null);
+    setAdded(false);
     onClose();
+  };
+
+  const startOrder = () => {
+    if (!style) return;
+    const init: Record<string, string> = {};
+    for (const v of style.variants)
+      for (const s of columns) {
+        const key = cartKey(v.code, sizeKeyOf(s));
+        if (cart.cart[key]) init[key] = String(cart.cart[key]);
+      }
+    setDraft(init);
+    setAdded(false);
+  };
+
+  const overStock = (v: StyleGroup["variants"][number], s: (typeof SIZES)[number]) =>
+    draftQty(cartKey(v.code, sizeKeyOf(s))) > (v.sizes[s] ?? 0);
+  const draftHasOver = !!style && !!draft && style.variants.some((v) => columns.some((s) => overStock(v, s)));
+
+  const addToCart = () => {
+    if (!style || !draft) return;
+    const lines: Record<string, number> = {};
+    for (const [key] of Object.entries(draft)) lines[key] = draftQty(key);
+    cart.replaceStyle(
+      style.variants.map((v) => v.code),
+      lines,
+    );
+    setDraft(null);
+    setAdded(true);
   };
   const copy = async () => {
     if (!style) return;
@@ -396,26 +450,65 @@ function StyleDetail({
                           </span>
                         </span>
                       </th>
-                      {columns.map((s) => (
-                        <td key={s} className="px-1 py-2 text-center tabular-nums">
-                          <span className={`inline-block min-w-8 rounded px-1 py-0.5 sm:min-w-11 sm:px-1.5 ${TONE_CLASS[qtyTone(v.sizes[s])]}`}>
-                            {v.sizes[s] === null ? "-" : num(v.sizes[s])}
-                          </span>
-                        </td>
-                      ))}
-                      <td className="py-2 pl-2 text-right font-semibold tabular-nums">{num(v.totalQty)}</td>
+                      {columns.map((s) => {
+                        const key = cartKey(v.code, sizeKeyOf(s));
+                        const stock = v.sizes[s];
+                        return (
+                          <td key={s} className="px-1 py-2 text-center tabular-nums">
+                            {draft ? (
+                              // 오더 수량 입력: 칸마다 재고 수량을 위에 작게 보여줍니다.
+                              <label className="flex flex-col items-center gap-0.5">
+                                <span className="text-[10px] text-zinc-400">재고 {stock === null ? "-" : num(stock)}</span>
+                                <input
+                                  type="number"
+                                  inputMode="numeric"
+                                  min={0}
+                                  max={stock ?? 0}
+                                  disabled={!stock}
+                                  value={draft[key] ?? ""}
+                                  placeholder="0"
+                                  aria-label={`${colorLabel(v.color)} ${style.isFreeSize ? "FREE" : s} 오더 수량`}
+                                  onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value.replace(/\D/g, "").slice(0, 5) }))}
+                                  className={`h-8 w-12 rounded border px-1 text-center sm:w-14 ${
+                                    overStock(v, s) ? "border-red-400 bg-red-50 text-red-700" : "border-zinc-300"
+                                  } disabled:bg-zinc-100`}
+                                />
+                              </label>
+                            ) : (
+                              <span className={`inline-block min-w-8 rounded px-1 py-0.5 sm:min-w-11 sm:px-1.5 ${TONE_CLASS[qtyTone(stock)]}`}>
+                                {stock === null ? "-" : num(stock)}
+                                {!!cart.cart[key] && (
+                                  <span className="block text-[10px] font-semibold text-navy">담음 {num(cart.cart[key])}</span>
+                                )}
+                              </span>
+                            )}
+                          </td>
+                        );
+                      })}
+                      <td className="py-2 pl-2 text-right font-semibold tabular-nums">
+                        {draft ? num(columns.reduce((sum, s) => sum + draftQty(cartKey(v.code, sizeKeyOf(s))), 0)) : num(v.totalQty)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
                   <tr className="text-sm">
-                    <th scope="row" className="py-2 pr-2 text-left font-semibold">합계</th>
+                    <th scope="row" className="py-2 pr-2 text-left font-semibold">{draft ? "요청 합계" : "합계"}</th>
                     {columns.map((s) => (
                       <td key={s} className="px-1 py-2 text-center font-semibold tabular-nums">
-                        {num(style.variants.reduce((sum, v) => sum + (v.sizes[s] ?? 0), 0))}
+                        {num(
+                          style.variants.reduce(
+                            (sum, v) => sum + (draft ? draftQty(cartKey(v.code, sizeKeyOf(s))) : (v.sizes[s] ?? 0)),
+                            0,
+                          ),
+                        )}
                       </td>
                     ))}
-                    <td className="py-2 pl-2 text-right font-bold tabular-nums">{num(style.totalQty)}</td>
+                    <td className="py-2 pl-2 text-right font-bold tabular-nums">
+                      {draft
+                        ? num(style.variants.reduce((sum, v) => sum + columns.reduce((s2, s) => s2 + draftQty(cartKey(v.code, sizeKeyOf(s))), 0), 0))
+                        : num(style.totalQty)}
+                    </td>
                   </tr>
                 </tfoot>
               </table>
@@ -434,15 +527,70 @@ function StyleDetail({
             </p>
 
             <div className="mt-5 rounded-lg bg-zinc-50 p-4 text-sm">
-              <p className="font-semibold">오더 문의</p>
-              <p className="mt-1 text-zinc-600">원하시는 품번·컬러·사이즈·수량을 담당자에게 알려 주세요.</p>
-              <button
-                type="button"
-                onClick={copy}
-                className="mt-3 inline-flex h-9 items-center rounded-full border border-zinc-900 px-4 text-xs font-medium hover:bg-zinc-900 hover:text-white"
-              >
-                {copied ? "복사했어요 ✓" : "재고표 복사하기"}
-              </button>
+              {draft ? (
+                <>
+                  <p className="font-semibold">원하시는 수량을 칸에 적어 주세요</p>
+                  <p className="mt-1 text-zinc-600">여러 상품을 담은 뒤 한 번에 요청할 수 있어요.</p>
+                  {draftHasOver && <p className="mt-2 text-red-700">재고보다 많은 칸이 있어요. 빨간 칸을 고쳐 주세요.</p>}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={addToCart}
+                      disabled={draftHasOver}
+                      className="inline-flex h-10 items-center rounded-full bg-zinc-900 px-5 text-sm font-semibold text-white hover:bg-zinc-700 disabled:opacity-40"
+                    >
+                      오더 목록에 담기
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDraft(null)}
+                      className="inline-flex h-10 items-center rounded-full px-4 text-sm text-zinc-600 hover:text-zinc-900"
+                    >
+                      취소
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="font-semibold">오더 요청</p>
+                  <p className="mt-1 text-zinc-600">
+                    {added
+                      ? `오더 목록에 담았어요${inCart ? ` (이 상품 ${num(inCart)}장)` : ""}. 다른 상품도 담은 뒤 한 번에 요청하세요.`
+                      : inCart
+                        ? `이 상품 ${num(inCart)}장이 오더 목록에 있어요.`
+                        : "컬러·사이즈별 수량을 적어 오더 목록에 담고, 결제 없이 요청을 보낼 수 있어요."}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={startOrder}
+                      disabled={style.totalQty <= 0}
+                      className="inline-flex h-10 items-center rounded-full bg-zinc-900 px-5 text-sm font-semibold text-white hover:bg-zinc-700 disabled:opacity-40"
+                    >
+                      {inCart ? "수량 고치기" : "수량 입력하기"}
+                    </button>
+                    {cart.lineCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          close();
+                          onOpenCart();
+                        }}
+                        className="inline-flex h-10 items-center rounded-full border border-zinc-900 px-4 text-sm font-medium hover:bg-zinc-900 hover:text-white"
+                      >
+                        오더 목록 보기 ({num(cart.totalQty)}장)
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={copy}
+                      className="inline-flex h-10 items-center rounded-full px-3 text-xs text-zinc-600 hover:text-zinc-900"
+                    >
+                      {copied ? "복사했어요 ✓" : "재고표 복사"}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>

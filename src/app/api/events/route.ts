@@ -53,8 +53,8 @@ export async function GET(request: Request) {
       };
 
       const unsubscribe = subscribe(async (event: StoreEvent) => {
-        if (event.type === "orders") {
-          if (viewer.role === "admin") send("orders", { count: event.count });
+        if (event.type === "orders" || event.type === "buyerOrders") {
+          if (viewer.role === "admin") send(event.type, { count: event.count });
           return;
         }
         // 바이어 링크가 그사이 차단되었으면 더 보내지 않고 끊습니다.
