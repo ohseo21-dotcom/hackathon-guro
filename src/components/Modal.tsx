@@ -11,13 +11,14 @@ export function Modal({
   onClose,
   title,
   children,
-  className = "",
+  size = "md",
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
-  className?: string;
+  /** md: 사진 크게 보기 등 / lg: 상품 상세처럼 두 칸 구성 */
+  size?: "md" | "lg";
 }) {
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -36,7 +37,7 @@ export function Modal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose(); // 바깥(배경) 클릭
       }}
-      className={`m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl p-0 shadow-xl backdrop:bg-black/60 ${className}`}
+      className={`m-auto w-[calc(100%-2rem)] ${size === "lg" ? "max-w-3xl" : "max-w-lg"} overflow-hidden rounded-xl p-0 shadow-xl backdrop:bg-black/60`}
     >
       {open && (
         <div className="relative">

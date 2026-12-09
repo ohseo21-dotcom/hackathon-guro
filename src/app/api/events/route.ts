@@ -23,7 +23,9 @@ export async function GET(request: Request) {
         return;
       }
 
-      const unsubscribe = subscribe((event) => send("update", event.snapshot));
+      const unsubscribe = subscribe((event) =>
+        event.type === "update" ? send("update", event.snapshot) : send("orders", { count: event.count }),
+      );
       // 프록시 등이 연결을 끊지 않도록 25초마다 빈 주석을 보냅니다.
       const heartbeat = setInterval(() => {
         controller.enqueue(encoder.encode(`: ping\n\n`));

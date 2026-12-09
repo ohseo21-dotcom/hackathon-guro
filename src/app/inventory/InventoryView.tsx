@@ -8,6 +8,7 @@ import { Modal } from "@/components/Modal";
 import type { InventoryItem, SizeKey } from "@/lib/excel/types";
 import { clock, num, won } from "@/lib/format";
 import { inventorySummary, LOW_STOCK, qtyTone } from "@/lib/inventory-stats";
+import { OrdersPanel } from "./OrdersPanel";
 
 const SIZES: SizeKey[] = ["S", "M", "L", "XL"];
 
@@ -79,6 +80,8 @@ export function InventoryView() {
   const [location, setLocation] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" } | null>(null);
   const [preview, setPreview] = useState<InventoryItem | null>(null);
+  const [tab, setTab] = useState<"stock" | "orders">("stock");
+  const [orderCount, setOrderCount] = useState<number | null>(null);
 
   const categories = useMemo(() => [...new Set(items.map((i) => i.category))].filter(Boolean), [items]);
   const locations = useMemo(
@@ -127,7 +130,32 @@ export function InventoryView() {
         <LiveStatus />
       </div>
 
-      {!inventory ? (
+      {/* 탭: 재고 목록 / 구매 문의 목록 */}
+      <div className="mt-5 flex gap-1 border-b border-zinc-200" role="tablist">
+        {(
+          [
+            ["stock", "재고 목록"],
+            ["orders", `구매 문의 목록${orderCount !== null ? ` (${orderCount})` : ""}`],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-medium ${
+              tab === key ? "border-navy text-navy" : "border-transparent text-zinc-500 hover:text-navy"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "orders" ? (
+        <OrdersPanel onCount={setOrderCount} />
+      ) : !inventory ? (
         <p className="mt-10 text-center text-zinc-500">재고 데이터를 불러오는 중…</p>
       ) : !inventory.data ? (
         <div className="mt-8 rounded-lg border border-red-200 bg-red-50 p-6 text-red-800">

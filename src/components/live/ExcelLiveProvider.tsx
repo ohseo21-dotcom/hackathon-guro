@@ -34,6 +34,8 @@ type LiveContextValue = {
   dismissUpdate: () => void;
   /** 방금 추가·수정된 행인지 (2초간 true) */
   isHighlighted: (kind: ExcelKind, key: string) => boolean;
+  /** 새 구매 문의가 들어올 때마다 1씩 증가 (문의 목록 다시 불러오기용) */
+  ordersVersion: number;
 };
 
 const LiveContext = createContext<LiveContextValue | null>(null);
@@ -82,6 +84,7 @@ export function ExcelLiveProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<LiveMode>("connecting");
   const [lastUpdate, setLastUpdate] = useState<LastUpdate | null>(null);
   const [highlights, setHighlights] = useState<Record<string, number>>({});
+  const [ordersVersion, setOrdersVersion] = useState(0);
   const snapshotsRef = useRef<Snapshots>({});
 
   /** 새 데이터를 받았을 때: 비교 → 강조·알림 → 저장 */
@@ -183,6 +186,7 @@ export function ExcelLiveProvider({ children }: { children: ReactNode }) {
     es.addEventListener("update", (e) => {
       apply(JSON.parse((e as MessageEvent).data) as Snapshot, false);
     });
+    es.addEventListener("orders", () => setOrdersVersion((v) => v + 1));
     es.onerror = () => {
       if (es.readyState === EventSource.CLOSED || !received) {
         // 한 번도 연결되지 않았거나 완전히 끊긴 경우 → 자동 조회로 대신합니다.
@@ -212,8 +216,9 @@ export function ExcelLiveProvider({ children }: { children: ReactNode }) {
       lastUpdate,
       dismissUpdate: () => setLastUpdate(null),
       isHighlighted,
+      ordersVersion,
     }),
-    [snapshots, mode, lastUpdate, isHighlighted],
+    [snapshots, mode, lastUpdate, isHighlighted, ordersVersion],
   );
 
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;

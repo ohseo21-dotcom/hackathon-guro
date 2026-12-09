@@ -7,6 +7,8 @@
   --color-navy-light: #e8eef5;
   --color-brick: #8a3b2e;
   --color-brick-light: #f6ebe8;
+  /* 상품 사진 배경색과 같은 색. 카드·행거 배경에 써서 사진 경계가 보이지 않게 합니다. */
+  --color-paper: #f4f3f0;
   --font-sans:
     var(--font-geist-sans), "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "맑은 고딕",
     sans-serif;

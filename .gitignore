@@ -52,3 +52,7 @@ next-env.d.ts
 
 # 엑셀이 파일을 열고 있을 때 생기는 잠금 파일
 ~$*
+
+# 구매 문의(이름·연락처 개인정보) — 절대 git에 올리지 않음
+/data/orders.json
+/data/orders.json.tmp
