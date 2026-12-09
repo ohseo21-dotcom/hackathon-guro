@@ -99,8 +99,30 @@ export function verifyBuyerToken(token: string | undefined | null, now = Date.no
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   const [id, expires, signature] = parts;
-  if (!/^[a-z0-9-]{1,40}$/i.test(id) || !/^\d+$/.test(expires) || Number(expires) < now) return null;
+  // 일반 링크 ID 또는 서명 링크(s~내용) — 서명 링크는 이름·범위·기한이 ID 안에 들어 있습니다.
+  const idOk = /^[a-z0-9-]{1,40}$/i.test(id) || /^s~[A-Za-z0-9_-]{8,2000}$/.test(id);
+  if (!idOk || !/^\d+$/.test(expires) || Number(expires) < now) return null;
   return safeEqual(signature, sign(`buyer:${id}.${expires}`, pw)) ? id : null;
+}
+
+/**
+ * 서명 링크 — 저장 공간 없이(배포 환경) 만드는 바이어 링크.
+ * 링크 값 = "s~" + 내용(base64url JSON) + "~" + 서명. 내용을 바꾸면 서명이 맞지 않아 열리지 않습니다.
+ * 관리자 비밀번호를 바꾸면 그동안 만든 서명 링크가 모두 닫힙니다.
+ */
+export function createSignedLink(content: object): string {
+  const pw = password();
+  if (!pw) throw new Error("ADMIN_PASSWORD가 설정되지 않았습니다.");
+  const body = Buffer.from(JSON.stringify(content), "utf8").toString("base64url");
+  return `s~${body}~${sign(`link:${body}`, pw)}`;
+}
+
+/** 서명 링크가 맞으면 내용(base64url)을 돌려줍니다. 틀리면 null */
+export function verifySignedLink(token: string): string | null {
+  const pw = password();
+  const m = /^s~([A-Za-z0-9_-]{8,2000})~([A-Za-z0-9_-]+)$/.exec(token);
+  if (!pw || !m) return null;
+  return safeEqual(m[2], sign(`link:${m[1]}`, pw)) ? m[1] : null;
 }
 
 export const sessionCookieOptions = {

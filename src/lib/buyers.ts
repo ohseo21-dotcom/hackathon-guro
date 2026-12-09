@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { nulookConfig } from "@/nulook.config";
-import { safeEqual } from "./admin-auth";
+import { createSignedLink, safeEqual, verifySignedLink } from "./admin-auth";
 import { isExpired } from "./buyer-scope";
 
 /**
@@ -184,14 +184,73 @@ export function deleteBuyer(id: string): Promise<void> {
 const usable = (buyer: Buyer | undefined): Buyer | null =>
   buyer && !buyer.revokedAt && !isExpired(buyer) ? buyer : null;
 
+// ── 서명 링크 (배포 환경용: 저장 없이 링크 안에 이름·범위·기한을 담음) ──
+
+/** 서명 링크의 최대 유효기간 */
+export const SIGNED_LINK_MAX_DAYS = 365;
+
+type SignedContent = { n: string; c: string[] | null; e: string; t: number; r: string };
+
+/** 서명 링크 내용(base64url) → 바이어. 내용이 이상하면 null */
+function buyerFromSigned(body: string): Buyer | null {
+  try {
+    const c = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as SignedContent;
+    if (typeof c.n !== "string" || typeof c.e !== "string") return null;
+    return {
+      id: `s~${body}`,
+      name: c.n,
+      token: "",
+      createdAt: new Date(c.t).toISOString(),
+      revokedAt: null,
+      lastSeenAt: null,
+      visits: 0,
+      categories: Array.isArray(c.c) && c.c.length ? c.c : null,
+      expiresAt: c.e,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 서명 링크 만들기 — 파일에 저장하지 않습니다. 목록에 남지 않고 하나씩 차단할 수 없으므로 유효기간이 꼭 필요합니다.
+ * (모두 막으려면 관리자 비밀번호를 바꿉니다)
+ */
+export function createSignedBuyer(nameInput: unknown, settingsInput: { categories?: unknown; expiresAt?: unknown } = {}): Buyer {
+  const name = typeof nameInput === "string" ? nameInput.trim().slice(0, 40) : "";
+  if (!name) throw new BuyerError("바이어(거래처) 이름을 입력해 주세요.");
+  const settings = parseBuyerSettings(settingsInput);
+  if (!settings.expiresAt) throw new BuyerError("배포 사이트에서 만드는 링크는 유효기간을 꼭 정해야 합니다.");
+  const maxEnd = Date.now() + (SIGNED_LINK_MAX_DAYS + 1) * 86_400_000;
+  if (Date.parse(settings.expiresAt) > maxEnd) throw new BuyerError(`유효기간은 ${SIGNED_LINK_MAX_DAYS}일 안으로 정해 주세요.`);
+  if (isExpired({ expiresAt: settings.expiresAt })) throw new BuyerError("이미 지난 날짜입니다. 오늘 이후로 정해 주세요.");
+  const content: SignedContent = {
+    n: name,
+    c: settings.categories ?? null,
+    e: settings.expiresAt,
+    t: Date.now(),
+    r: randomBytes(4).toString("base64url"), // 같은 내용이어도 링크가 겹치지 않게
+  };
+  const token = createSignedLink(content);
+  const buyer = buyerFromSigned(token.split("~")[1])!;
+  console.log(`[바이어 링크] 서명 링크 생성: ${name} (~${settings.expiresAt})`);
+  return { ...buyer, token };
+}
+
 /** 링크로 들어온 바이어 찾기 (차단·만료된 링크는 null) */
 export async function findBuyerByToken(token: string): Promise<Buyer | null> {
   if (!token || token.length < 16) return null;
+  if (token.startsWith("s~")) {
+    const body = verifySignedLink(token);
+    return body ? usable(buyerFromSigned(body) ?? undefined) : null;
+  }
   return usable((await readBuyers()).find((b) => safeEqual(b.token, token)));
 }
 
 /** 쿠키에 적힌 바이어가 아직 유효하면 그 바이어 (차단·만료·삭제되면 null) */
 export async function getActiveBuyer(id: string): Promise<Buyer | null> {
+  // 서명 링크: 쿠키 자체가 서명되어 있으므로 ID 안의 내용을 그대로 씁니다 (기한은 다시 확인).
+  if (id.startsWith("s~")) return usable(buyerFromSigned(id.slice(2)) ?? undefined);
   return usable((await readBuyers()).find((b) => b.id === id));
 }
 

@@ -1,6 +1,6 @@
 import { connection, NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/admin-auth";
-import { BUYERS_EDITABLE, BuyerError, createBuyer, readBuyers } from "@/lib/buyers";
+import { BUYERS_EDITABLE, BuyerError, createBuyer, createSignedBuyer, readBuyers } from "@/lib/buyers";
 import { adminOnly } from "@/lib/excel/respond";
 
 /** GET /api/admin/buyers — 바이어 링크 목록 (관리자 전용) */
@@ -28,7 +28,9 @@ export async function POST(request: Request) {
     // 아래에서 이름 없음으로 처리
   }
   try {
-    const buyer = await createBuyer(body.name, { categories: body.categories, expiresAt: body.expiresAt });
+    const settings = { categories: body.categories, expiresAt: body.expiresAt };
+    // 배포 환경(파일 저장 불가)에서는 저장 없이 쓰는 서명 링크를 만듭니다.
+    const buyer = BUYERS_EDITABLE ? await createBuyer(body.name, settings) : createSignedBuyer(body.name, settings);
     return NextResponse.json({ ok: true, buyer }, { status: 201 });
   } catch (error) {
     const status = error instanceof BuyerError ? error.status : 500;
