@@ -18,17 +18,17 @@ export async function GET(request: Request) {
   }
 }
 
-/** POST /api/admin/buyers { name } — 새 바이어 링크 만들기 (관리자 전용) */
+/** POST /api/admin/buyers { name, categories?, expiresAt? } — 새 바이어 링크 만들기 (관리자 전용) */
 export async function POST(request: Request) {
   if (!isAdminRequest(request)) return adminOnly();
-  let body: { name?: unknown } = {};
+  let body: { name?: unknown; categories?: unknown; expiresAt?: unknown } = {};
   try {
     body = await request.json();
   } catch {
     // 아래에서 이름 없음으로 처리
   }
   try {
-    const buyer = await createBuyer(body.name);
+    const buyer = await createBuyer(body.name, { categories: body.categories, expiresAt: body.expiresAt });
     return NextResponse.json({ ok: true, buyer }, { status: 201 });
   } catch (error) {
     const status = error instanceof BuyerError ? error.status : 500;

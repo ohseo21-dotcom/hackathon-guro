@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import type { Viewer } from "../viewer";
+import { viewerSeesCategory, type Viewer } from "../viewer";
 import type { Snapshot } from "./store";
 
 const PUBLIC_ERROR = "정보를 잠시 불러올 수 없습니다.";
@@ -32,7 +32,13 @@ export function publicSnapshot<S extends Snapshot>(snap: S): S {
 export function snapshotFor(snap: Snapshot, viewer: Viewer): Snapshot | null {
   if (viewer.role === "admin") return snap;
   if (snap.kind === "inventory" && viewer.role === "guest") return null;
-  return publicSnapshot(snap);
+  const pub = publicSnapshot(snap);
+  // 바이어별 공개 범위: 허용된 카테고리의 재고만 보냅니다.
+  if (snap.kind === "inventory" && viewer.role === "buyer" && viewer.categories && pub.data) {
+    const items = (pub.data.items as { category: string }[]).filter((i) => viewerSeesCategory(viewer, i.category));
+    return { ...pub, data: { ...pub.data, items, count: items.length } } as Snapshot;
+  }
+  return pub;
 }
 
 /**

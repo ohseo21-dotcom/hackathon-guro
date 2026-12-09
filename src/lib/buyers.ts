@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { nulookConfig } from "@/nulook.config";
 import { safeEqual } from "./admin-auth";
+import { isExpired } from "./buyer-scope";
 
 /**
  * 바이어 링크 (재고 카탈로그 /stock 접속용)
@@ -21,7 +22,33 @@ export type Buyer = {
   revokedAt: string | null;
   lastSeenAt: string | null;
   visits: number;
+  /** 이 바이어에게 보여 줄 카테고리. null(또는 없음) = 전체 */
+  categories?: string[] | null;
+  /** 이 날짜(한국 시간)까지 사용 가능. "YYYY-MM-DD". null(또는 없음) = 기한 없음 */
+  expiresAt?: string | null;
 };
+
+/** 링크 설정 (공개 범위·유효기간) */
+export type BuyerSettings = { categories: string[] | null; expiresAt: string | null };
+
+/** 화면·API에서 받은 설정 값을 검사합니다. 빠진 값은 undefined(바꾸지 않음). */
+export function parseBuyerSettings(input: { categories?: unknown; expiresAt?: unknown }): Partial<BuyerSettings> {
+  const out: Partial<BuyerSettings> = {};
+  if (input.categories !== undefined) {
+    if (input.categories === null) out.categories = null;
+    else if (Array.isArray(input.categories) && input.categories.every((c) => typeof c === "string")) {
+      const list = [...new Set((input.categories as string[]).map((c) => c.trim()).filter(Boolean))].slice(0, 50);
+      out.categories = list.length ? list : null;
+    } else throw new BuyerError("공개 카테고리 형식이 올바르지 않습니다.");
+  }
+  if (input.expiresAt !== undefined) {
+    if (input.expiresAt === null || input.expiresAt === "") out.expiresAt = null;
+    else if (typeof input.expiresAt === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input.expiresAt) && !Number.isNaN(Date.parse(input.expiresAt)))
+      out.expiresAt = input.expiresAt;
+    else throw new BuyerError("유효기간은 YYYY-MM-DD 형식의 날짜여야 합니다.");
+  }
+  return out;
+}
 
 /** 파일에 저장할 수 있는 환경인가 (Vercel에서는 불가) */
 export const BUYERS_EDITABLE = !process.env.VERCEL;
@@ -95,9 +122,15 @@ function update<T>(change: (buyers: Buyer[]) => T): Promise<T> {
   return run;
 }
 
-export function createBuyer(nameInput: unknown): Promise<Buyer> {
+export function createBuyer(nameInput: unknown, settingsInput: { categories?: unknown; expiresAt?: unknown } = {}): Promise<Buyer> {
   const name = typeof nameInput === "string" ? nameInput.trim().slice(0, 40) : "";
   if (!name) return Promise.reject(new BuyerError("바이어(거래처) 이름을 입력해 주세요."));
+  let settings: Partial<BuyerSettings>;
+  try {
+    settings = parseBuyerSettings(settingsInput);
+  } catch (error) {
+    return Promise.reject(error);
+  }
   return update((buyers) => {
     const buyer: Buyer = {
       id: randomBytes(6).toString("hex"),
@@ -107,6 +140,8 @@ export function createBuyer(nameInput: unknown): Promise<Buyer> {
       revokedAt: null,
       lastSeenAt: null,
       visits: 0,
+      categories: settings.categories ?? null,
+      expiresAt: settings.expiresAt ?? null,
     };
     buyers.push(buyer);
     console.log(`[바이어 링크] 생성: ${name}`);
@@ -125,6 +160,18 @@ export function setBuyerRevoked(id: string, revoke: boolean): Promise<Buyer> {
   });
 }
 
+/** 공개 범위·유효기간 바꾸기 */
+export function setBuyerSettings(id: string, settings: Partial<BuyerSettings>): Promise<Buyer> {
+  return update((buyers) => {
+    const buyer = buyers.find((b) => b.id === id);
+    if (!buyer) throw new BuyerError("바이어 링크를 찾을 수 없습니다.", 404);
+    if (settings.categories !== undefined) buyer.categories = settings.categories;
+    if (settings.expiresAt !== undefined) buyer.expiresAt = settings.expiresAt;
+    console.log(`[바이어 링크] 설정 변경: ${buyer.name}`);
+    return buyer;
+  });
+}
+
 export function deleteBuyer(id: string): Promise<void> {
   return update((buyers) => {
     const i = buyers.findIndex((b) => b.id === id);
@@ -134,17 +181,18 @@ export function deleteBuyer(id: string): Promise<void> {
   });
 }
 
-/** 링크로 들어온 바이어 찾기 (차단된 링크는 null) */
+const usable = (buyer: Buyer | undefined): Buyer | null =>
+  buyer && !buyer.revokedAt && !isExpired(buyer) ? buyer : null;
+
+/** 링크로 들어온 바이어 찾기 (차단·만료된 링크는 null) */
 export async function findBuyerByToken(token: string): Promise<Buyer | null> {
   if (!token || token.length < 16) return null;
-  const buyer = (await readBuyers()).find((b) => safeEqual(b.token, token));
-  return buyer && !buyer.revokedAt ? buyer : null;
+  return usable((await readBuyers()).find((b) => safeEqual(b.token, token)));
 }
 
-/** 쿠키에 적힌 바이어가 아직 유효하면 그 바이어 (차단·삭제되면 null) */
+/** 쿠키에 적힌 바이어가 아직 유효하면 그 바이어 (차단·만료·삭제되면 null) */
 export async function getActiveBuyer(id: string): Promise<Buyer | null> {
-  const buyer = (await readBuyers()).find((b) => b.id === id);
-  return buyer && !buyer.revokedAt ? buyer : null;
+  return usable((await readBuyers()).find((b) => b.id === id));
 }
 
 export async function isActiveBuyer(id: string): Promise<boolean> {

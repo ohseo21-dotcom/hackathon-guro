@@ -1,12 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useExcelLive } from "@/components/live/ExcelLiveProvider";
+import { daysLeft, isExpired, kstDatePlus } from "@/lib/buyer-scope";
 import type { Buyer } from "@/lib/buyers";
 
 type State =
   | { status: "loading" }
   | { status: "ok"; editable: boolean; buyers: Buyer[] }
   | { status: "error"; message: string };
+
+/** 공개 범위·유효기간 입력값. categories 빈 배열 = 전체, expiresAt "" = 기한 없음 */
+type Scope = { categories: string[]; expiresAt: string };
+
+const EMPTY_SCOPE: Scope = { categories: [], expiresAt: "" };
 
 const when = (iso: string | null) =>
   iso
@@ -15,16 +22,131 @@ const when = (iso: string | null) =>
 
 const linkOf = (b: Buyer) => `${window.location.origin}/b/${b.token}`;
 
+const scopeOf = (b: Buyer): Scope => ({ categories: b.categories ?? [], expiresAt: b.expiresAt ?? "" });
+
+const scopeBody = (s: Scope) => ({
+  categories: s.categories.length ? s.categories : null,
+  expiresAt: s.expiresAt || null,
+});
+
+function expiryText(b: Buyer) {
+  if (!b.expiresAt) return "기한 없음";
+  const d = daysLeft(b.expiresAt);
+  if (d < 0) return `${b.expiresAt} 만료`;
+  return `${b.expiresAt}까지 (${d === 0 ? "오늘까지" : `${d}일 남음`})`;
+}
+
+/** 공개 카테고리 + 유효기간 고르기 (만들 때·고칠 때 같이 씀) */
+function ScopeFields({ value, onChange, categories }: { value: Scope; onChange: (s: Scope) => void; categories: string[] }) {
+  const all = value.categories.length === 0;
+  // 엑셀에서 카테고리가 사라졌어도 저장된 값은 보이게 합니다.
+  const options = [...new Set([...categories, ...value.categories])];
+  const toggle = (c: string) =>
+    onChange({
+      ...value,
+      categories: value.categories.includes(c) ? value.categories.filter((x) => x !== c) : [...value.categories, c],
+    });
+  const presets: [string, string][] = [
+    ["기한 없음", ""],
+    ["7일", kstDatePlus(7)],
+    ["30일", kstDatePlus(30)],
+    ["90일", kstDatePlus(90)],
+  ];
+
+  return (
+    <div className="space-y-3 text-sm">
+      <fieldset>
+        <legend className="font-medium text-zinc-800">보여 줄 카테고리</legend>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => onChange({ ...value, categories: [] })}
+            aria-pressed={all}
+            className={`rounded-full border px-3 py-1 ${all ? "border-navy bg-navy text-white" : "border-zinc-300 hover:border-navy"}`}
+          >
+            전체
+          </button>
+          {options.map((c) => {
+            const on = value.categories.includes(c);
+            return (
+              <button
+                key={c}
+                type="button"
+                onClick={() => toggle(c)}
+                aria-pressed={on}
+                className={`rounded-full border px-3 py-1 ${on ? "border-navy bg-navy-light text-navy" : "border-zinc-300 hover:border-navy"}`}
+              >
+                {on ? "✓ " : ""}
+                {c}
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-1 text-xs text-zinc-500">
+          {all ? "모든 카테고리를 볼 수 있어요." : `${value.categories.join(", ")}만 볼 수 있어요. 오더 요청도 이 카테고리만 받습니다.`}
+        </p>
+      </fieldset>
+
+      <fieldset>
+        <legend className="font-medium text-zinc-800">유효기간</legend>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          {presets.map(([label, date]) => {
+            const on = value.expiresAt === date;
+            return (
+              <button
+                key={label}
+                type="button"
+                onClick={() => onChange({ ...value, expiresAt: date })}
+                aria-pressed={on}
+                className={`rounded-full border px-3 py-1 ${on ? "border-navy bg-navy text-white" : "border-zinc-300 hover:border-navy"}`}
+              >
+                {label}
+              </button>
+            );
+          })}
+          <label className="flex items-center gap-1.5 text-xs text-zinc-600">
+            직접:
+            <input
+              type="date"
+              value={value.expiresAt}
+              min={kstDatePlus(0)}
+              onChange={(e) => onChange({ ...value, expiresAt: e.target.value })}
+              className="h-8 rounded-md border border-zinc-300 px-2 text-sm"
+            />
+          </label>
+        </div>
+        <p className="mt-1 text-xs text-zinc-500">
+          {!value.expiresAt
+            ? "직접 차단하기 전까지 계속 쓸 수 있어요."
+            : daysLeft(value.expiresAt) < 0
+              ? "이미 지난 날짜예요. 이대로 저장하면 링크가 닫힌 상태로 남아요."
+              : `${value.expiresAt} 하루가 끝나면 링크가 자동으로 닫혀요.`}
+        </p>
+      </fieldset>
+    </div>
+  );
+}
+
 /**
  * 바이어 링크 관리 — 재고 카탈로그(/stock)를 볼 수 있는 링크를 바이어별로 만들고 차단합니다.
- * 링크를 받은 사람만 카탈로그에 들어갈 수 있습니다. (단가·재고금액·보관위치는 바이어에게 보이지 않음)
+ * 링크마다 보여 줄 카테고리와 유효기간을 정할 수 있습니다.
+ * (단가·재고금액·보관위치는 바이어에게 보이지 않음)
  */
 export function BuyerLinksPanel() {
+  const { inventory } = useExcelLive();
+  const categories = useMemo(
+    () => [...new Set((inventory?.data?.items ?? []).map((i) => i.category))].filter(Boolean),
+    [inventory],
+  );
+
   const [state, setState] = useState<State>({ status: "loading" });
   const [name, setName] = useState("");
+  const [newScope, setNewScope] = useState<Scope>(EMPTY_SCOPE);
+  const [showNewScope, setShowNewScope] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: string; scope: Scope } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -57,7 +179,7 @@ export function BuyerLinksPanel() {
       const res = await fetch("/api/admin/buyers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({ name, ...scopeBody(newScope) }),
       });
       const body = await res.json();
       if (!body.ok) {
@@ -65,9 +187,29 @@ export function BuyerLinksPanel() {
         return;
       }
       setName("");
+      setNewScope(EMPTY_SCOPE);
+      setShowNewScope(false);
       await load();
       await copy(body.buyer);
       setMessage(`'${body.buyer.name}' 링크를 만들고 복사했어요. 바이어에게 전달해 주세요.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveScope = async () => {
+    if (!editing) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/buyers/${encodeURIComponent(editing.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(scopeBody(editing.scope)),
+      });
+      const body = await res.json().catch(() => ({ ok: false, error: "저장하지 못했습니다." }));
+      setMessage(body.ok ? `'${body.buyer.name}' 설정을 저장했어요. 바이어 화면은 새로 고침하면 바뀝니다.` : body.error);
+      if (body.ok) setEditing(null);
+      await load();
     } finally {
       setBusy(false);
     }
@@ -95,27 +237,37 @@ export function BuyerLinksPanel() {
         <p className="font-semibold text-zinc-900">바이어에게 재고 카탈로그 보여주기</p>
         <p className="mt-1">
           바이어마다 링크를 따로 만들어 전달하세요. 링크를 연 사람만 <b>재고 카탈로그</b>(컬러·사이즈별 수량)를 볼 수 있고,
-          단가·재고금액·보관위치는 보이지 않습니다. 거래가 끝나면 그 바이어의 링크만 <b>차단</b>하면 됩니다.
+          단가·재고금액·보관위치는 보이지 않습니다. 링크마다 <b>보여 줄 카테고리</b>와 <b>유효기간</b>을 정할 수 있고,
+          거래가 끝나면 그 바이어의 링크만 <b>차단</b>하면 됩니다.
         </p>
       </div>
 
       {state.editable ? (
-        <form onSubmit={create} className="flex flex-wrap gap-2">
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="바이어(거래처) 이름 예: ABC트레이딩 김과장"
-            aria-label="바이어 이름"
-            maxLength={40}
-            className="h-10 min-w-0 flex-1 rounded-md border border-zinc-300 px-3 text-sm sm:max-w-sm"
-          />
-          <button
-            type="submit"
-            disabled={busy || !name.trim()}
-            className="h-10 rounded-md bg-navy px-4 text-sm font-medium text-white hover:bg-navy-dark disabled:opacity-50"
-          >
-            {busy ? "만드는 중…" : "링크 만들기"}
-          </button>
+        <form onSubmit={create} className="space-y-3 rounded-lg border border-zinc-200 p-4">
+          <div className="flex flex-wrap gap-2">
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="바이어(거래처) 이름 예: ABC트레이딩 김과장"
+              aria-label="바이어 이름"
+              maxLength={40}
+              className="h-10 min-w-0 flex-1 rounded-md border border-zinc-300 px-3 text-sm sm:max-w-sm"
+            />
+            <button
+              type="submit"
+              disabled={busy || !name.trim()}
+              className="h-10 rounded-md bg-navy px-4 text-sm font-medium text-white hover:bg-navy-dark disabled:opacity-50"
+            >
+              {busy ? "만드는 중…" : "링크 만들기"}
+            </button>
+          </div>
+          {showNewScope ? (
+            <ScopeFields value={newScope} onChange={setNewScope} categories={categories} />
+          ) : (
+            <button type="button" onClick={() => setShowNewScope(true)} className="text-sm text-navy hover:underline">
+              + 카테고리·유효기간 정하기 <span className="text-zinc-500">(정하지 않으면 전체 · 기한 없음)</span>
+            </button>
+          )}
         </form>
       ) : (
         <p className="rounded-lg border border-zinc-200 p-4 text-sm text-zinc-600">
@@ -135,49 +287,88 @@ export function BuyerLinksPanel() {
         <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
           {state.buyers.map((b) => {
             const revoked = !!b.revokedAt;
+            const expired = !revoked && isExpired(b);
+            const usable = !revoked && !expired;
+            const isEditing = editing?.id === b.id;
             return (
-              <li key={b.id} className={`flex flex-wrap items-center gap-3 p-4 ${revoked ? "bg-zinc-50" : ""}`}>
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-2 font-medium">
-                    {b.name}
-                    {revoked ? (
-                      <span className="rounded bg-zinc-200 px-1.5 py-0.5 text-[11px] text-zinc-600">차단됨</span>
-                    ) : (
-                      <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-700">사용 중</span>
+              <li key={b.id} className={`p-4 ${usable ? "" : "bg-zinc-50"}`}>
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
+                    <p className="flex items-center gap-2 font-medium">
+                      {b.name}
+                      {revoked ? (
+                        <span className="rounded bg-zinc-200 px-1.5 py-0.5 text-[11px] text-zinc-600">차단됨</span>
+                      ) : expired ? (
+                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-800">기간 만료</span>
+                      ) : (
+                        <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-700">사용 중</span>
+                      )}
+                    </p>
+                    <p className="mt-0.5 text-xs text-zinc-600">
+                      공개: {b.categories?.length ? b.categories.join(", ") : "전체 카테고리"} · 기한: {expiryText(b)}
+                    </p>
+                    <p className="mt-0.5 text-xs text-zinc-500">
+                      만든 날 {when(b.createdAt)} · 마지막 접속 {when(b.lastSeenAt)} · 접속 {b.visits}회
+                    </p>
+                    {usable && <p className="mt-1 truncate font-mono text-xs text-zinc-400 select-all">{linkOf(b)}</p>}
+                    {expired && <p className="mt-1 text-xs text-amber-800">유효기간을 늘리면 같은 링크를 다시 쓸 수 있어요.</p>}
+                  </div>
+                  <div className="flex flex-wrap gap-2 text-sm">
+                    {usable && (
+                      <button type="button" onClick={() => copy(b)} className="rounded-md border border-zinc-300 px-3 py-1.5 hover:border-zinc-900">
+                        {copiedId === b.id ? "복사됨 ✓" : "링크 복사"}
+                      </button>
                     )}
-                  </p>
-                  <p className="mt-0.5 text-xs text-zinc-500">
-                    만든 날 {when(b.createdAt)} · 마지막 접속 {when(b.lastSeenAt)} · 접속 {b.visits}회
-                  </p>
-                  {!revoked && (
-                    <p className="mt-1 truncate font-mono text-xs text-zinc-400 select-all">{linkOf(b)}</p>
-                  )}
+                    {state.editable && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setEditing(isEditing ? null : { id: b.id, scope: scopeOf(b) })}
+                          aria-expanded={isEditing}
+                          className="rounded-md border border-zinc-300 px-3 py-1.5 hover:border-zinc-900"
+                        >
+                          설정
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => act(b, revoked ? "restore" : "revoke")}
+                          className="rounded-md border border-zinc-300 px-3 py-1.5 hover:border-zinc-900"
+                        >
+                          {revoked ? "다시 허용" : "차단"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => act(b, "delete")}
+                          className="rounded-md px-2 py-1.5 text-red-700 hover:bg-red-50"
+                        >
+                          삭제
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div className="flex gap-2 text-sm">
-                  {!revoked && (
-                    <button type="button" onClick={() => copy(b)} className="rounded-md border border-zinc-300 px-3 py-1.5 hover:border-zinc-900">
-                      {copiedId === b.id ? "복사됨 ✓" : "링크 복사"}
-                    </button>
-                  )}
-                  {state.editable && (
-                    <>
+                {isEditing && editing && (
+                  <div className="mt-3 rounded-lg border border-zinc-200 bg-white p-4">
+                    <ScopeFields
+                      value={editing.scope}
+                      onChange={(scope) => setEditing({ id: b.id, scope })}
+                      categories={categories}
+                    />
+                    <div className="mt-4 flex gap-2">
                       <button
                         type="button"
-                        onClick={() => act(b, revoked ? "restore" : "revoke")}
-                        className="rounded-md border border-zinc-300 px-3 py-1.5 hover:border-zinc-900"
+                        disabled={busy}
+                        onClick={saveScope}
+                        className="h-9 rounded-md bg-navy px-4 text-sm font-medium text-white hover:bg-navy-dark disabled:opacity-50"
                       >
-                        {revoked ? "다시 허용" : "차단"}
+                        저장
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => act(b, "delete")}
-                        className="rounded-md px-2 py-1.5 text-red-700 hover:bg-red-50"
-                      >
-                        삭제
+                      <button type="button" onClick={() => setEditing(null)} className="h-9 px-3 text-sm text-zinc-600">
+                        취소
                       </button>
-                    </>
-                  )}
-                </div>
+                    </div>
+                  </div>
+                )}
               </li>
             );
           })}

@@ -1,7 +1,7 @@
 import { connection, NextResponse } from "next/server";
 import { BUYER_ORDERS_ENABLED, BuyerOrderError, createBuyerOrder, readBuyerOrders } from "@/lib/buyer-orders";
 import { adminOnly } from "@/lib/excel/respond";
-import { getViewer } from "@/lib/viewer";
+import { getViewer, viewerSeesCategory } from "@/lib/viewer";
 
 /**
  * GET /api/buyer-orders — 오더 요청 목록
@@ -39,6 +39,7 @@ export async function POST(request: Request) {
       viewer.role === "admin"
         ? { buyerId: "admin", buyerName: "관리자(테스트)" }
         : { buyerId: viewer.buyerId, buyerName: viewer.buyerName },
+      (item) => viewerSeesCategory(viewer, item.category),
     );
     return NextResponse.json({ ok: true, order: { id: order.id, totalQty: order.totalQty } }, { status: 201 });
   } catch (error) {
