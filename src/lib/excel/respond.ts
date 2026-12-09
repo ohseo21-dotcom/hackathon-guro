@@ -5,12 +5,19 @@ const PUBLIC_ERROR = "상품 정보를 잠시 불러올 수 없습니다.";
 
 /**
  * 손님(로그인하지 않은 사람)에게 보낼 때는 내부 정보를 뺍니다.
- * - 서버의 엑셀 파일 경로, 행 번호가 담긴 경고, 오류 상세 문구
+ * - 서버의 엑셀 파일 경로, 행 번호가 담긴 경고, 오류 상세 문구, 상품 보관 위치
  */
 export function publicSnapshot<S extends Snapshot>(snap: S): S {
   return {
     ...snap,
-    data: snap.data ? { ...snap.data, file: "", warnings: [] } : null,
+    data: snap.data
+      ? {
+          ...snap.data,
+          items: snap.data.items.map((item) => ({ ...item, location: "" })),
+          file: "",
+          warnings: [],
+        }
+      : null,
     error: snap.error ? PUBLIC_ERROR : null,
   };
 }

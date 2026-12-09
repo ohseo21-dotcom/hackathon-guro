@@ -77,8 +77,6 @@ function DetailBody({ item, saleEnded, source }: { item: SampleItem; saleEnded: 
           <dd className={!soldOut && item.qty <= LOW_LEFT ? "font-bold text-brick" : ""}>
             {soldOut ? "품절" : item.qty <= LOW_LEFT ? `단 ${item.qty}개 남음` : `${item.qty}개`}
           </dd>
-          <dt className="text-zinc-500">보관</dt>
-          <dd>{item.location || "-"}</dd>
         </dl>
 
         <p className="mt-3 text-xs text-zinc-500">
