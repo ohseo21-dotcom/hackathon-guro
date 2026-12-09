@@ -64,3 +64,5 @@ next-env.d.ts
 /data/buyers.json.tmp
 /data/buyer-orders.json
 /data/buyer-orders.json.tmp
+/data/buyer-activity.json
+/data/buyer-activity.json.tmp

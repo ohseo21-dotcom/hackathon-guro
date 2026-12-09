@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/admin-auth";
+import { forgetBuyerActivity } from "@/lib/buyer-activity";
 import { BuyerError, deleteBuyer, parseBuyerSettings, setBuyerRevoked, setBuyerSettings } from "@/lib/buyers";
 import { adminOnly } from "@/lib/excel/respond";
 
@@ -42,6 +43,7 @@ export async function DELETE(request: Request, ctx: RouteContext<"/api/admin/buy
   const { id } = await ctx.params;
   try {
     await deleteBuyer(id);
+    await forgetBuyerActivity(id).catch(() => {});
     return NextResponse.json({ ok: true });
   } catch (error) {
     return fail(error);

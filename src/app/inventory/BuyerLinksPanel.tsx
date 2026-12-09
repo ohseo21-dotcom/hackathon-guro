@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useExcelLive } from "@/components/live/ExcelLiveProvider";
 import { daysLeft, isExpired, kstDatePlus } from "@/lib/buyer-scope";
+import type { BuyerActivity } from "@/lib/buyer-activity";
+import type { BuyerOrder } from "@/lib/buyer-orders";
 import type { Buyer } from "@/lib/buyers";
 
 type State =
@@ -34,6 +36,47 @@ function expiryText(b: Buyer) {
   const d = daysLeft(b.expiresAt);
   if (d < 0) return `${b.expiresAt} 만료`;
   return `${b.expiresAt}까지 (${d === 0 ? "오늘까지" : `${d}일 남음`})`;
+}
+
+/** 바이어 한 명의 관심 기록: 많이 본 상품 순 */
+function Interest({ activity, orders }: { activity: BuyerActivity | undefined; orders: number }) {
+  const [open, setOpen] = useState(false);
+  const styles = Object.values(activity?.styles ?? {}).sort(
+    (a, b) => b.views - a.views || b.lastAt.localeCompare(a.lastAt),
+  );
+  const exports = activity?.exports ?? 0;
+  if (styles.length === 0 && exports === 0 && orders === 0) {
+    return <p className="mt-1 text-xs text-zinc-400">아직 열어 본 상품이 없어요.</p>;
+  }
+  const shown = open ? styles : styles.slice(0, 3);
+  return (
+    <div className="mt-2 rounded-md bg-zinc-50 p-2.5 text-xs">
+      <p className="text-zinc-600">
+        관심 상품 <b className="text-zinc-900">{styles.length}</b>개
+        {exports > 0 && <> · 라인시트 엑셀 {exports}회</>}
+        {orders > 0 && <> · 오더 요청 {orders}건</>}
+      </p>
+      {shown.length > 0 && (
+        <ol className="mt-1.5 space-y-1">
+          {shown.map((s) => (
+            <li key={s.styleId} className="flex items-baseline gap-2">
+              <a href={`/stock?style=${encodeURIComponent(s.styleId)}`} className="min-w-0 truncate font-medium text-zinc-900 hover:underline">
+                {s.name}
+              </a>
+              <span className="shrink-0 text-zinc-500">{s.category}</span>
+              <span className="ml-auto shrink-0 tabular-nums text-navy">{s.views}회</span>
+              <span className="w-20 shrink-0 text-right text-zinc-400">{when(s.lastAt)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {styles.length > 3 && (
+        <button type="button" onClick={() => setOpen((o) => !o)} className="mt-1.5 text-navy hover:underline">
+          {open ? "접기" : `${styles.length - 3}개 더 보기`}
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** 공개 카테고리 + 유효기간 고르기 (만들 때·고칠 때 같이 씀) */
@@ -147,11 +190,24 @@ export function BuyerLinksPanel() {
   const [message, setMessage] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; scope: Scope } | null>(null);
+  const [activity, setActivity] = useState<Record<string, BuyerActivity>>({});
+  const [orderCounts, setOrderCounts] = useState<Record<string, number>>({});
 
   const load = useCallback(async () => {
     try {
       const body = await (await fetch("/api/admin/buyers", { cache: "no-store" })).json();
       setState(body.ok ? { status: "ok", editable: body.editable, buyers: body.buyers } : { status: "error", message: body.error });
+      // 관심 기록·오더 건수 (없어도 목록은 보여 줍니다)
+      const [act, ord] = await Promise.all([
+        fetch("/api/admin/buyer-activity", { cache: "no-store" }).then((r) => r.json()).catch(() => null),
+        fetch("/api/buyer-orders", { cache: "no-store" }).then((r) => r.json()).catch(() => null),
+      ]);
+      if (act?.ok) setActivity(act.activity);
+      if (ord?.ok) {
+        const counts: Record<string, number> = {};
+        for (const o of ord.orders as BuyerOrder[]) counts[o.buyerId] = (counts[o.buyerId] ?? 0) + 1;
+        setOrderCounts(counts);
+      }
     } catch {
       setState({ status: "error", message: "바이어 링크 목록을 불러오지 못했습니다." });
     }
@@ -238,7 +294,7 @@ export function BuyerLinksPanel() {
         <p className="mt-1">
           바이어마다 링크를 따로 만들어 전달하세요. 링크를 연 사람만 <b>재고 카탈로그</b>(컬러·사이즈별 수량)를 볼 수 있고,
           단가·재고금액·보관위치는 보이지 않습니다. 링크마다 <b>보여 줄 카테고리</b>와 <b>유효기간</b>을 정할 수 있고,
-          거래가 끝나면 그 바이어의 링크만 <b>차단</b>하면 됩니다.
+          거래가 끝나면 그 바이어의 링크만 <b>차단</b>하면 됩니다. 바이어가 <b>열어 본 상품</b>도 링크마다 보여 드려요.
         </p>
       </div>
 
@@ -312,6 +368,7 @@ export function BuyerLinksPanel() {
                     </p>
                     {usable && <p className="mt-1 truncate font-mono text-xs text-zinc-400 select-all">{linkOf(b)}</p>}
                     {expired && <p className="mt-1 text-xs text-amber-800">유효기간을 늘리면 같은 링크를 다시 쓸 수 있어요.</p>}
+                    <Interest activity={activity[b.id]} orders={orderCounts[b.id] ?? 0} />
                   </div>
                   <div className="flex flex-wrap gap-2 text-sm">
                     {usable && (

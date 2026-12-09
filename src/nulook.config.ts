@@ -43,6 +43,9 @@ export const nulookConfig = {
   /** 바이어 오더 요청 저장 파일. 거래처 연락처가 들어 있어 git에 올리지 않습니다. */
   buyerOrdersFile: "data/buyer-orders.json",
 
+  /** 바이어 관심 기록(어떤 상품을 열어 봤는지). git에 올리지 않습니다. */
+  buyerActivityFile: "data/buyer-activity.json",
+
   /** 가상 홍보 계정 (/promo). 실제 SNS와 연결되지 않는 데모용입니다. */
   promo: {
     account: "nulook_samplesale",

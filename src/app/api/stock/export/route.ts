@@ -1,5 +1,6 @@
 import { connection, NextResponse } from "next/server";
 import * as XLSX from "xlsx";
+import { recordExport } from "@/lib/buyer-activity";
 import { snapshotFor, adminOnly } from "@/lib/excel/respond";
 import { getSnapshot } from "@/lib/excel/store";
 import type { InventoryItem } from "@/lib/excel/types";
@@ -62,6 +63,8 @@ export async function GET(request: Request) {
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, sheet, "라인시트");
   const buffer: Buffer = XLSX.write(book, { type: "buffer", bookType: "xlsx" });
+
+  if (viewer.role === "buyer") void recordExport(viewer.buyerId).catch(() => {});
 
   const ymd = new Date(readAt.getTime() + 9 * 3_600_000).toISOString().slice(0, 10).replaceAll("-", "");
   const fileName = `NULOOK_linesheet_${ymd}${category ? `_${category}` : ""}.xlsx`;

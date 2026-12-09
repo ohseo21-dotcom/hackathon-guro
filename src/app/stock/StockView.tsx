@@ -77,6 +77,18 @@ export function StockView() {
   const selected = styles.find((s) => s.id === selectedId) ?? null;
   const open = (id: string) => setSelectedId(id);
 
+  // 바이어가 상품을 열면 관심 기록을 남깁니다. (담당자가 '바이어 링크' 탭에서 봄)
+  const selectedStyleId = selected?.id ?? null;
+  useEffect(() => {
+    if (!selectedStyleId || role !== "buyer") return;
+    fetch("/api/buyer-activity", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ styleId: selectedStyleId }),
+      keepalive: true,
+    }).catch(() => {});
+  }, [selectedStyleId, role]);
+
   // 권한이 없어진 경우 (링크 차단 등)
   if (role === "guest") return <NoAccess />;
 
