@@ -22,7 +22,7 @@ import { ProductDetail } from "./ProductDetail";
 const ALL = "전체";
 
 export function SaleView() {
-  const { samples, isHighlighted } = useExcelLive();
+  const { samples, isHighlighted, isAdmin } = useExcelLive();
   const items = useMemo(() => samples?.data?.items ?? [], [samples]);
 
   const [category, setCategory] = useState(ALL);
@@ -91,9 +91,7 @@ export function SaleView() {
       {/* 첫 화면: 행거 + 세일 배너 */}
       <section className="bg-paper pt-8 pb-12 sm:pt-12 sm:pb-16" aria-labelledby="sale-title">
         <p className="text-center text-[11px] tracking-[0.35em] text-zinc-500 sm:text-xs">
-          <span className="block sm:inline">NULOOK SAMPLE SALE</span>
-          <span className="mx-1.5 hidden text-zinc-300 sm:inline">·</span>
-          <span className="block sm:inline">CHINA OFFICE SAMPLES</span>
+          NULOOK SAMPLE SALE
         </p>
 
         <div className="mt-6 sm:mt-8">
@@ -116,7 +114,6 @@ export function SaleView() {
             NULOOK 샘플 세일
           </h1>
           <p className="mt-3 text-lg font-semibold sm:text-2xl">
-            <span className="text-zinc-500">—</span> 중국 사무실 샘플{" "}
             <span className="text-brick">최대 {maxPercent || 70}% OFF</span>
           </p>
           <p className="mt-3 text-sm text-zinc-600">
@@ -144,8 +141,8 @@ export function SaleView() {
               <p className="font-semibold">지금은 상품 목록을 보여드릴 수 없어요.</p>
               <p className="mt-1 text-sm text-zinc-500">잠시 후 다시 방문해 주세요.</p>
             </div>
-            {/* 운영자용 안내 (엑셀이 없거나 형식이 틀린 경우) */}
-            <ExcelProblem snapshot={samples} />
+            {/* 관리자에게만: 엑셀이 없거나 형식이 틀린 경우의 해결 방법 */}
+            {isAdmin && <ExcelProblem snapshot={samples} />}
           </div>
         ) : (
           <>

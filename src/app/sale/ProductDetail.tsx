@@ -82,7 +82,7 @@ function DetailBody({ item, saleEnded, source }: { item: SampleItem; saleEnded: 
         </dl>
 
         <p className="mt-3 text-xs text-zinc-500">
-          중국 사무실에서 보관 중인 샘플입니다. 실물과 사진의 색감이 다를 수 있습니다.
+          한정 수량 샘플입니다. 실물과 사진의 색감이 다를 수 있습니다.
         </p>
 
         <div className="mt-5 border-t border-zinc-100 pt-5">

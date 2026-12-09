@@ -1,9 +1,12 @@
 import { connection, NextResponse } from "next/server";
+import { isAdminRequest } from "@/lib/admin-auth";
+import { adminOnly } from "@/lib/excel/respond";
 import { createOrder, ORDERS_ENABLED, OrderError, readOrders } from "@/lib/orders";
 
-/** GET /api/orders — 구매 문의 목록 (최신순, 회사 내부용) */
-export async function GET() {
+/** GET /api/orders — 구매 문의 목록 (최신순, 관리자 전용 — 이름·연락처가 들어 있음) */
+export async function GET(request: Request) {
   await connection();
+  if (!isAdminRequest(request)) return adminOnly();
   if (!ORDERS_ENABLED) {
     return NextResponse.json({ ok: true, enabled: false, orders: [] });
   }

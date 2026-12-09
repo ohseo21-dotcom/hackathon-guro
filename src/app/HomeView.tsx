@@ -21,9 +21,9 @@ import { ProductCard } from "./sale/ProductCard";
 
 const NEW_IN_COUNT = 4;
 
-/** 홈: 회사 소개 · 샘플세일 배너 · 카테고리 · 신상 샘플 · 재고/인사이트 요약 */
+/** 홈: 샘플세일 배너 · 대표 상품 · 카테고리 · 신상 샘플 · (관리자) 재고/인사이트 요약 */
 export function HomeView() {
-  const { samples, inventory, isHighlighted } = useExcelLive();
+  const { samples, inventory, isHighlighted, isAdmin } = useExcelLive();
   const router = useRouter();
   const items = useMemo(() => samples?.data?.items ?? [], [samples]);
 
@@ -62,11 +62,11 @@ export function HomeView() {
         href="/sale"
         className="block bg-brick px-4 py-2.5 text-center text-xs font-medium tracking-wide text-white hover:bg-brick/90 sm:text-sm"
       >
-        SAMPLE SALE · <span className="hidden sm:inline">중국 사무실 샘플 </span>최대 {maxPercent}% OFF
+        SAMPLE SALE · 최대 {maxPercent}% OFF
         <span className="ml-2 whitespace-nowrap underline underline-offset-4">지금 보러가기 →</span>
       </Link>
 
-      {/* 첫 화면: 회사 소개 + 대표 상품 */}
+      {/* 첫 화면: 문구 + 대표 상품 */}
       <section className="mx-auto grid max-w-6xl items-center gap-8 px-4 pt-10 pb-12 md:grid-cols-2 md:gap-12 md:pt-16 md:pb-20">
         <div>
           <p className="text-[11px] tracking-[0.35em] text-zinc-500 sm:text-xs">NULOOK KOREA · DAILY WEAR</p>
@@ -75,22 +75,19 @@ export function HomeView() {
             <br />
             WEAR<span className="text-brick">.</span>
           </h1>
-          <p className="mt-5 max-w-md text-base leading-relaxed text-zinc-600 sm:text-lg">
-            {nulookConfig.company.intro}
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
+          <div className="mt-10 flex flex-wrap gap-3">
             <Link
               href="/sale"
               className="inline-flex h-11 items-center rounded-full bg-zinc-900 px-7 text-sm font-medium tracking-wide text-white transition-colors hover:bg-zinc-700"
             >
               샘플세일 보러가기
             </Link>
-            <Link
-              href="/promo"
+            <a
+              href="#new-in"
               className="inline-flex h-11 items-center rounded-full border border-zinc-900 px-7 text-sm font-medium tracking-wide text-zinc-900 transition-colors hover:bg-zinc-900 hover:text-white"
             >
-              홍보 계정 보기
-            </Link>
+              새로 들어온 샘플
+            </a>
           </div>
         </div>
 
@@ -119,7 +116,7 @@ export function HomeView() {
 
       {samples && !samples.data ? (
         <section className="mx-auto max-w-6xl px-4 py-12">
-          <ExcelProblem snapshot={samples} />
+          <SamplesUnavailable snapshot={samples} admin={!!isAdmin} />
         </section>
       ) : (
         <>
@@ -155,7 +152,7 @@ export function HomeView() {
 
           {/* 새로 들어온 샘플 */}
           {newIn.length > 0 && (
-            <section className="mx-auto max-w-6xl px-4 pt-14" aria-labelledby="home-new-title">
+            <section id="new-in" className="mx-auto max-w-6xl scroll-mt-4 px-4 pt-14" aria-labelledby="home-new-title">
               <SectionHead eyebrow="NEW IN" title="새로 들어온 샘플" id="home-new-title" more={{ href: "/sale", label: "전체 보기" }} />
               <ul className="mt-5 grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-4 lg:gap-x-5">
                 {newIn.map((item) => (
@@ -172,14 +169,17 @@ export function HomeView() {
         </>
       )}
 
-      {/* 요약: 재고 · 광고 인사이트 */}
-      <section className="mx-auto max-w-6xl px-4 pt-16 pb-16" aria-labelledby="home-now-title">
-        <SectionHead eyebrow="NULOOK NOW" title="지금 누룩은" id="home-now-title" />
-        <div className="mt-5 grid gap-4 md:grid-cols-2">
-          <InventoryCard snapshot={inventory} />
-          <InsightsCard />
-        </div>
-      </section>
+      {/* 요약: 재고 · 광고 인사이트 (회사 내부 정보라 관리자에게만) */}
+      {isAdmin && (
+        <section className="mx-auto max-w-6xl px-4 pt-16" aria-labelledby="home-now-title">
+          <SectionHead eyebrow="NULOOK NOW" title="지금 누룩은" id="home-now-title" />
+          <div className="mt-5 grid gap-4 md:grid-cols-2">
+            <InventoryCard snapshot={inventory} />
+            <InsightsCard />
+          </div>
+        </section>
+      )}
+      <div className="h-16" />
     </main>
   );
 }
@@ -348,5 +348,16 @@ function InsightsCard() {
         )}
       </div>
     </SummaryCard>
+  );
+}
+
+/** 샘플 데이터를 못 읽었을 때: 손님에게는 짧은 안내, 관리자에게는 해결 방법 */
+export function SamplesUnavailable({ snapshot, admin }: { snapshot: NonNullable<ReturnType<typeof useExcelLive>["samples"]>; admin: boolean }) {
+  if (admin) return <ExcelProblem snapshot={snapshot} />;
+  return (
+    <div className="mx-auto max-w-md rounded-lg border border-zinc-200 p-6 text-center">
+      <p className="font-semibold">지금은 상품 목록을 보여드릴 수 없어요.</p>
+      <p className="mt-1 text-sm text-zinc-500">잠시 후 다시 방문해 주세요.</p>
+    </div>
   );
 }

@@ -12,15 +12,19 @@ const AUTO_HIDE_MS = 8000;
  * 화면 상단 알림
  * - "방금 엑셀에서 업데이트됨 (시각)" — 엑셀이 저장되어 새 데이터를 받았을 때
  * - 엑셀 읽기 실패 안내 — 마지막 정상 데이터를 보여주는 중일 때
+ * 관리자 로그인 상태에서만 보입니다.
  */
 export function LiveNotice() {
-  const { lastUpdate, dismissUpdate, inventory, samples } = useExcelLive();
+  const { lastUpdate, dismissUpdate, inventory, samples, isAdmin } = useExcelLive();
 
   useEffect(() => {
     if (!lastUpdate) return;
     const timer = setTimeout(dismissUpdate, AUTO_HIDE_MS);
     return () => clearTimeout(timer);
   }, [lastUpdate, dismissUpdate]);
+
+  // 엑셀 파일 이름·오류·변경 내역은 회사 내부 정보라 관리자에게만 보여줍니다.
+  if (!isAdmin) return null;
 
   const errors = [inventory, samples].filter((s): s is NonNullable<typeof s> => !!s?.error && !!s.data);
 
