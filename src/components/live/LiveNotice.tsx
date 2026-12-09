@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { clock } from "@/lib/format";
+import { ExcelProblem } from "./ExcelProblem";
 import { nulookFiles } from "./labels";
 import { useExcelLive } from "./ExcelLiveProvider";
 
@@ -21,22 +22,13 @@ export function LiveNotice() {
     return () => clearTimeout(timer);
   }, [lastUpdate, dismissUpdate]);
 
-  const errors = [inventory, samples].filter((s) => s?.error);
+  const errors = [inventory, samples].filter((s): s is NonNullable<typeof s> => !!s?.error && !!s.data);
 
   return (
     <div className="sticky top-0 z-50">
-      {errors.map((s) => (
-        <div
-          key={s!.kind}
-          role="alert"
-          className="border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800"
-        >
-          <strong>{nulookFiles[s!.kind]}을(를) 읽지 못했습니다.</strong>{" "}
-          {s!.data
-            ? `마지막 정상 데이터(${s!.data.count}건, ${clock(s!.data.readAt)})를 보여주고 있습니다.`
-            : "보여줄 데이터가 없습니다."}
-          <div className="mt-0.5 text-xs text-red-700">{s!.error}</div>
-        </div>
+      {/* 데이터를 한 번도 못 읽은 경우는 각 페이지 본문에서 크게 안내합니다. */}
+      {errors.map((snap) => (
+        <ExcelProblem key={snap.kind} snapshot={snap} variant="bar" />
       ))}
 
       {lastUpdate && (

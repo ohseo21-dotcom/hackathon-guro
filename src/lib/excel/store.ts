@@ -14,6 +14,7 @@ import type { ExcelResult, InventoryItem, SampleItem } from "./types";
  */
 
 export type ExcelKind = "inventory" | "samples";
+export type ExcelErrorKind = ExcelSourceError["kind"] | "unknown";
 
 type DataOf<K extends ExcelKind> = K extends "inventory"
   ? ExcelResult<InventoryItem>
@@ -25,6 +26,8 @@ export type Snapshot<K extends ExcelKind = ExcelKind> = {
   data: DataOf<K> | null;
   /** 가장 최근 읽기의 오류. 성공하면 null로 돌아갑니다. */
   error: string | null;
+  /** 오류 종류 (화면 안내 문구 선택용) */
+  errorKind: ExcelErrorKind | null;
   errorAt: string | null;
   /** 데이터가 바뀔 때마다 1씩 증가 */
   version: number;
@@ -65,8 +68,8 @@ type StoreState = {
 const g = globalThis as unknown as { __nulookExcelStore?: StoreState };
 const state: StoreState = (g.__nulookExcelStore ??= {
   snapshots: {
-    inventory: { kind: "inventory", data: null, error: null, errorAt: null, version: 0 },
-    samples: { kind: "samples", data: null, error: null, errorAt: null, version: 0 },
+    inventory: { kind: "inventory", data: null, error: null, errorKind: null, errorAt: null, version: 0 },
+    samples: { kind: "samples", data: null, error: null, errorKind: null, errorAt: null, version: 0 },
   },
   listeners: new Set(),
   loading: {},
@@ -109,6 +112,7 @@ async function load(kind: ExcelKind, attempts: number) {
       const snap = state.snapshots[kind] as Snapshot;
       snap.data = data;
       snap.error = null;
+      snap.errorKind = null;
       snap.errorAt = null;
       snap.version++;
       console.log(`[업데이트] ${fileName} ${data.count}건 (${time()})`);
@@ -124,6 +128,7 @@ async function load(kind: ExcelKind, attempts: number) {
 
   const snap = state.snapshots[kind];
   snap.error = errorMessage(lastError);
+  snap.errorKind = lastError instanceof ExcelSourceError ? lastError.kind : "unknown";
   snap.errorAt = new Date().toISOString();
   snap.version++;
   console.error(

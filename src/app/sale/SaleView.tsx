@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useExcelLive } from "@/components/live/ExcelLiveProvider";
+import { ExcelProblem } from "@/components/live/ExcelProblem";
 import { Countdown } from "@/components/shop/Countdown";
 import { Rack } from "@/components/shop/Rack";
 import type { SampleItem } from "@/lib/excel/types";
@@ -35,7 +36,14 @@ export function SaleView() {
     const params = new URLSearchParams(window.location.search);
     const utm = params.get("utm_source");
     const post = params.get("post");
-    if (utm) setSource(post ? `${utm}:${post}` : utm); // eslint-disable-line react-hooks/set-state-in-effect -- 주소창은 브라우저에서만 읽을 수 있음
+    /* eslint-disable react-hooks/set-state-in-effect -- 주소창은 브라우저에서만 읽을 수 있음 */
+    if (utm) setSource(post ? `${utm}:${post}` : utm);
+    // 홈 화면 등에서 카테고리(?category=니트)나 상품(?item=CN-SMP-003)을 골라 들어온 경우
+    const linkedCategory = params.get("category");
+    const linkedItem = params.get("item");
+    if (linkedCategory) setCategory(linkedCategory);
+    if (linkedItem) setSelectedId(linkedItem);
+    /* eslint-enable react-hooks/set-state-in-effect */
 
     // 실제 방문 기록 (광고 인사이트의 "실제" 수치). 새로고침으로 부풀지 않게 세션·유입경로별 1회만.
     const visitKey = `nulook:sale-visit:${utm ?? "direct"}:${post ?? ""}`;
@@ -68,9 +76,11 @@ export function SaleView() {
   }, [items]);
   const maxPercent = useMemo(() => maxDiscountPercent(items), [items]);
   const rack = useMemo(() => rackPicks(items, 8), [items]);
+  // 주소로 받은 카테고리가 엑셀에 없으면 전체를 보여줍니다.
+  const activeCategory = categories.includes(category) ? category : ALL;
   const visible = useMemo(
-    () => sortSamples(category === ALL ? items : items.filter((s) => s.category === category), sort),
-    [items, category, sort],
+    () => sortSamples(activeCategory === ALL ? items : items.filter((s) => s.category === activeCategory), sort),
+    [items, activeCategory, sort],
   );
   // 열려 있는 상세 창도 엑셀이 바뀌면 최신 값으로 보여줍니다.
   const selected: SampleItem | null = items.find((s) => s.id === selectedId) ?? null;
@@ -129,9 +139,13 @@ export function SaleView() {
         {!samples ? (
           <p className="py-20 text-center text-zinc-500">상품을 불러오는 중…</p>
         ) : !samples.data ? (
-          <div className="mx-auto max-w-md rounded-lg border border-zinc-200 p-6 text-center">
-            <p className="font-semibold">지금은 상품 목록을 보여드릴 수 없어요.</p>
-            <p className="mt-1 text-sm text-zinc-500">잠시 후 다시 방문해 주세요.</p>
+          <div className="space-y-6">
+            <div className="mx-auto max-w-md rounded-lg border border-zinc-200 p-6 text-center">
+              <p className="font-semibold">지금은 상품 목록을 보여드릴 수 없어요.</p>
+              <p className="mt-1 text-sm text-zinc-500">잠시 후 다시 방문해 주세요.</p>
+            </div>
+            {/* 운영자용 안내 (엑셀이 없거나 형식이 틀린 경우) */}
+            <ExcelProblem snapshot={samples} />
           </div>
         ) : (
           <>
@@ -157,7 +171,7 @@ export function SaleView() {
             <div className="sticky top-0 z-20 -mx-4 mt-4 border-b border-zinc-200 bg-white/95 px-4 backdrop-blur">
               <ul className="flex gap-1 overflow-x-auto py-2 [scrollbar-width:none]" role="tablist" aria-label="카테고리">
                 {[ALL, ...categories].map((c) => {
-                  const active = c === category;
+                  const active = c === activeCategory;
                   return (
                     <li key={c}>
                       <button

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ChartConfiguration } from "chart.js";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   CHART_GRID,
   ChartCanvas,
@@ -9,12 +9,13 @@ import {
   REAL_COLOR,
   SIM_COLOR,
 } from "@/components/charts/ChartCanvas";
-import { useExcelLive } from "@/components/live/ExcelLiveProvider";
+import { DataTag } from "@/components/data/DataTag";
 import type { RealStats } from "@/lib/analytics";
 import { num } from "@/lib/format";
 import { buildInsightsCsv, downloadCsv } from "@/lib/insights-report";
 import { simulate, type HourPoint, type PostStat, type Simulation } from "@/lib/simulation";
 import { useNow } from "@/lib/useNow";
+import { useRealStats } from "@/lib/useRealStats";
 import { nulookConfig } from "@/nulook.config";
 
 const REFRESH_MS = 3000; // 시뮬레이션 수치가 늘어나는 주기
@@ -153,30 +154,6 @@ export function InsightsView() {
   );
 }
 
-/** 실제 데이터: 5초마다, 그리고 새 구매 문의가 들어오면 바로 다시 불러옵니다. */
-function useRealStats(): RealStats | null {
-  const { ordersVersion } = useExcelLive();
-  const [real, setReal] = useState<RealStats | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const body = await (await fetch("/api/insights", { cache: "no-store" })).json();
-        if (!cancelled && body.ok) setReal(body);
-      } catch {
-        // 다음 주기에 다시 시도
-      }
-    };
-    void load();
-    const timer = setInterval(load, 5000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [ordersVersion]);
-  return real;
-}
-
 function CampaignProgress({ sim }: { sim: Simulation }) {
   const label = sim.status === "before" ? "시작 전" : sim.status === "ended" ? "종료" : "진행 중";
   return (
@@ -211,7 +188,7 @@ function Kpis({ sim }: { sim: Simulation }) {
   return (
     <section className="mt-5" aria-label="캠페인 지표 (시뮬레이션)">
       <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-zinc-700">
-        캠페인 지표 <Tag>시뮬레이션</Tag>
+        캠페인 지표 <DataTag>시뮬레이션</DataTag>
       </h2>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
         {items.map(([label, value]) => (
@@ -229,7 +206,7 @@ function RealSection({ real }: { real: RealStats | null }) {
   return (
     <section className="mt-5" aria-label="실제 사이트 데이터">
       <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-zinc-700">
-        사이트 기록 <Tag real>실제</Tag>
+        사이트 기록 <DataTag real>실제</DataTag>
       </h2>
       {real && !real.enabled ? (
         <NotRecorded />
@@ -381,7 +358,7 @@ function Funnel({ sim, real }: { sim: Simulation; real: RealStats | null }) {
         ))}
       </ol>
       <p className="mt-3 rounded-md bg-brick-light/60 p-2.5 text-sm">
-        <Tag real>실제</Tag>{" "}
+        <DataTag real>실제</DataTag>{" "}
         {real?.enabled === false
           ? "배포 환경에서는 기록하지 않습니다."
           : real
@@ -510,17 +487,5 @@ function Segmented<K extends string>({
         </button>
       ))}
     </div>
-  );
-}
-
-function Tag({ children, real }: { children: React.ReactNode; real?: boolean }) {
-  return (
-    <span
-      className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
-        real ? "bg-brick text-white" : "bg-zinc-200 text-zinc-700"
-      }`}
-    >
-      {children}
-    </span>
   );
 }

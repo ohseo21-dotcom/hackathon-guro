@@ -1,50 +1,174 @@
-# Hackathon Starter
+# NULOOK — 누룩코리아 재고 · 샘플세일 사이트
 
-Next.js 16 (App Router) · TypeScript · Tailwind CSS v4 · Prisma 7 (SQLite)
+엑셀 두 개(재고, 샘플세일)를 그대로 읽어서 보여주는 웹사이트입니다.
+엑셀에서 행을 추가·수정·삭제하고 **저장하면 새로고침 없이 화면이 바로 바뀝니다.**
 
-## 시작하기
+| 주소 | 화면 | 누가 보나 |
+| --- | --- | --- |
+| `/` | 홈: 회사 소개, 샘플세일 배너, 카테고리, 새로 들어온 샘플, 재고·광고 요약 | 고객 |
+| `/sale` | 온라인 샘플세일: 상품 목록, 상세, 구매 문의 | 고객 |
+| `/promo` | 가상 인스타그램 홍보 계정 (게시물 6개) | 고객 (데모) |
+| `/inventory` | 재고 현황표 + 구매 문의 목록 | 회사 내부 |
+| `/insights` | 광고 인사이트 (시뮬레이션 + 실제 방문·문의 기록) | 회사 내부 |
+| `/live` | 엑셀 연동 점검용 (메뉴에는 없음) | 관리자 |
+
+> 지금 들어 있는 엑셀·사진은 **가상의 데이터**입니다. 광고 인사이트의 "시뮬레이션" 수치도 데모용입니다.
+
+---
+
+## 1. 실행 방법
+
+필요한 것: **Node.js 22 이상** (엑셀 감시에 쓰는 chokidar 6이 요구합니다)
 
 ```bash
-npm install            # postinstall에서 Prisma Client 자동 생성
-cp .env.example .env   # DATABASE_URL 설정
-npm run db:migrate     # DB 생성 + 마이그레이션 적용
-npm run db:seed        # (선택) 예시 데이터
-npm run dev            # http://localhost:3000
+npm install      # 처음 한 번
+npm run dev      # 개발 서버 실행 → http://localhost:3000
 ```
 
-## 스크립트
+- `npm run dev`를 하면 엑셀 폴더의 사진을 `public/images/`로 자동 복사한 뒤 서버가 켜집니다.
+- 서버가 켜져 있는 동안 엑셀을 저장하면 0.5~1초 안에 화면에 반영됩니다.
+  화면 위에 노란 알림 **"방금 엑셀에서 업데이트됨"**이 뜨고, 바뀐 행이 2초간 노랗게 표시됩니다.
+- 끄려면 터미널에서 `Ctrl + C`
+
+그 밖의 명령
 
 | 명령 | 설명 |
 | --- | --- |
-| `npm run dev` | 개발 서버 |
-| `npm run build` | Prisma Client 생성 후 프로덕션 빌드 |
-| `npm run lint` | ESLint |
-| `npm run db:migrate -- --name <이름>` | 스키마 변경을 마이그레이션으로 만들고 적용 |
-| `npm run db:push` | 마이그레이션 없이 스키마를 DB에 바로 반영 (빠른 프로토타이핑용) |
-| `npm run db:seed` | `prisma/seed.ts` 실행 |
-| `npm run db:studio` | Prisma Studio (DB GUI) |
-| `npm run db:reset` | DB 초기화 후 마이그레이션 + 시드 재실행 |
+| `npm run build` → `npm start` | 실제 운영처럼 빌드해서 실행 |
+| `npm run lint` | 코드 검사 |
+| `npm run sync-images` | 엑셀 폴더의 사진만 다시 복사 |
 
-> Prisma 7에서는 `migrate dev`가 Client를 자동 생성하지 않습니다. 스키마를 바꾼 뒤 타입이 안 맞으면 `npx prisma generate`를 실행하세요.
+---
 
-## 구조
+## 2. 폴더 구조
 
 ```
-prisma/
-  schema.prisma     # 데이터 모델 (User, Post 예시)
-  seed.ts           # 시드 데이터
-  migrations/
-prisma.config.ts    # Prisma 설정 (DB URL, 시드 명령)
+data/
+  nulook_homepage_data/        ← 엑셀과 사진이 있는 폴더 (설정에서 바꿀 수 있음)
+    nulook_homepage_data/
+      inventory.xlsx           재고 엑셀 (시트: 재고)
+      sample_sale.xlsx         샘플세일 엑셀 (시트: 샘플세일)
+      images/inventory/*.png   재고 사진
+      images/samples/*.png     샘플 사진
+  orders.json                  구매 문의 저장 파일 (자동 생성, git 제외 — 개인정보)
+  analytics.json               실제 방문 기록 (자동 생성, git 제외)
+
 src/
+  nulook.config.ts             ★ 설정 파일 (아래 4번)
   app/
-    page.tsx        # 메인 페이지
-    api/health/     # GET /api/health — 서버 상태 확인
-  lib/prisma.ts     # PrismaClient 싱글턴 (여기서 import)
-  generated/prisma/ # 생성된 Prisma Client (git 제외)
+    page.tsx, HomeView.tsx     홈
+    sale/                      샘플세일 (상품 카드, 상세, 구매 문의 폼)
+    promo/                     가상 홍보 계정
+    inventory/                 재고 현황 + 구매 문의 목록
+    insights/                  광고 인사이트 (차트, CSV 보고서)
+    live/                      엑셀 연동 점검 화면
+    api/                       서버 API
+      inventory, samples         엑셀 데이터 (JSON)
+      events                     실시간 알림 (엑셀 저장·새 문의를 화면에 바로 전달)
+      orders                     구매 문의 저장·조회
+      track, insights            실제 방문 기록·집계
+  lib/
+    excel/                     엑셀 읽기, 파일 감시, 사진 복사
+    orders.ts                  구매 문의 저장 (재고·세일 종료 확인)
+    analytics.ts               방문 기록
+    simulation.ts              광고 시뮬레이션 수치 계산
+  components/                  공통 메뉴, 아래쪽 정보, 알림, 행거, 차트 등
+
+scripts/sync-images.ts         사진 복사 스크립트
+public/images/                 복사된 사진 (자동 생성, git 제외)
 ```
 
-## 참고
+---
 
-- `cacheComponents`가 켜져 있습니다. 요청마다 DB를 조회하는 컴포넌트는 `await connection()`을 호출하고 `<Suspense>`로 감싸세요 (`node_modules/next/dist/docs/app/api-reference/functions/connection.md` 참고).
-- Postgres로 바꾸려면 `schema.prisma`의 `provider`를 `postgresql`로, 어댑터를 `@prisma/adapter-pg`로 교체하고 `src/lib/prisma.ts`를 수정하면 됩니다.
-- 현재 배포(Vercel)에서는 DB를 사용하지 않습니다. SQLite 파일은 Vercel에 저장되지 않으므로, 배포 환경에서 DB가 필요해지면 호스팅 Postgres(Neon, Supabase 등)로 전환하고 Vercel 환경변수에 `DATABASE_URL`을 설정하세요.
+## 3. 엑셀 수정 방법
+
+두 엑셀 모두 **3행이 열 제목(헤더)**이고 **4행부터 데이터**입니다.
+열은 **제목 글자로 찾기 때문에 열 순서는 바꿔도 됩니다.** 다만 제목 글자는 바꾸지 마세요.
+
+### inventory.xlsx — 시트 `재고`
+
+| 열 제목 | 필수 | 설명 |
+| --- | --- | --- |
+| 품번 | ✔ | 상품을 구분하는 값. **겹치면 안 됩니다** (겹친 뒤쪽 행은 건너뜀) |
+| 품명, 카테고리, 색상 | ✔ | |
+| 소재 | | |
+| S, M, L, XL | ✔ | 사이즈별 수량. FREE 사이즈 상품은 S에만 적고 나머지는 비워 둡니다 |
+| 합계수량 | ✔ | 보통 수식(`=SUM`)입니다. **0이면 품절**로 셉니다 |
+| 단가(원), 재고금액(원) | ✔ | 재고금액은 보통 수식입니다 |
+| 보관위치, 이미지파일 | ✔ | 이미지파일 예: `images/inventory/NK-TS-01.png` |
+| 최종수정일 | | |
+
+### sample_sale.xlsx — 시트 `샘플세일`
+
+| 열 제목 | 필수 | 설명 |
+| --- | --- | --- |
+| 샘플번호 | ✔ | 겹치면 안 됩니다 (예: `CN-SMP-001`) |
+| 아이템명, 카테고리, 색상, 사이즈, 수량 | ✔ | 카테고리가 그대로 세일 페이지 탭이 됩니다 |
+| 정가(원), 할인율, 세일가(원) | ✔ | 할인율은 `50%` 또는 `0.5`. 세일가는 보통 수식입니다 |
+| 판매상태 | ✔ | `판매중` / `예약중` / `품절` 중 하나. 수량이 0이어도 품절로 보입니다 |
+| 이미지파일 | ✔ | 예: `images/samples/CN-SMP-001.png` |
+| 소재, 보관장소, 등록일 | | 등록일이 최근인 상품이 홈의 "새로 들어온 샘플"에 나옵니다 |
+
+### 자주 하는 작업
+
+- **상품 추가**: 표 아래에 한 줄을 추가하고 저장합니다. 비어 있는 행, `합계` 행은 자동으로 건너뜁니다.
+- **사진 추가**: 사진을 엑셀 폴더의 `images/samples/`(또는 `images/inventory/`)에 넣고, `이미지파일` 칸에 경로를 적은 뒤 저장합니다.
+  사진이 없으면 화면에 "사진 준비 중"으로 나옵니다.
+- **품절 처리**: 판매상태를 `품절`로 바꾸거나 수량을 0으로 만듭니다. 품절 상품은 목록 맨 뒤로 갑니다.
+- **잘못 저장했을 때**: 파일이 깨졌거나 열 제목이 바뀌면, 사이트는 **마지막으로 정상이던 데이터를 그대로 보여주면서**
+  화면 위에 무엇이 문제인지와 해결 방법을 안내합니다. 고쳐서 다시 저장하면 자동으로 돌아옵니다.
+
+---
+
+## 4. 설정 파일 — `src/nulook.config.ts`
+
+자주 바꾸는 값은 이 파일에만 모아 두었습니다. 저장하면 개발 서버에 바로 반영됩니다.
+
+| 항목 | 설명 |
+| --- | --- |
+| `company.name`, `company.intro` | 회사 이름, 홈 첫 화면의 소개 한 줄 |
+| `dataDir` | 엑셀·사진 폴더 위치 (프로젝트 기준 상대 경로 또는 `C:/...` 같은 절대 경로) |
+| `inventory.file` / `.sheet` | 재고 엑셀 파일 이름과 시트 이름 |
+| `samples.file` / `.sheet` | 샘플세일 엑셀 파일 이름과 시트 이름 |
+| `headerRow` | 열 제목이 있는 행 번호 (기본 3) |
+| `sale.endsAt` | 세일 종료 시각. 지나면 카운트다운이 끝나고 구매 문의를 받지 않습니다 |
+| `sale.categoryOrder` | 카테고리 탭 순서 (엑셀에만 있는 카테고리는 뒤에 자동 추가) |
+| `ordersFile`, `analyticsFile` | 구매 문의·방문 기록 저장 파일 위치 |
+| `promo` | 홍보 계정 이름, 소개, 팔로워 수, 게시물 6개(넣을 샘플번호와 문구) |
+| `campaign` | 광고 캠페인 시작 시각(`"auto"` = 어제 오전 9시), 기간(시간), 규모 |
+
+---
+
+## 5. 회사 실제 엑셀로 바꿀 때 주의사항
+
+1. **실제 엑셀은 절대 git에 올리지 마세요.** 지금 `data/` 안의 엑셀은 가상 데이터라서 올라가 있습니다.
+   실제 파일은 프로젝트 **밖** 폴더(예: `C:/NULOOK/data`)에 두고 `dataDir`만 그 경로로 바꾸는 것을 권장합니다.
+   프로젝트 안에 둬야 한다면 `.gitignore`에 그 폴더를 먼저 추가하세요.
+2. **열 제목과 시트 이름을 맞추세요.** 위 3번 표의 열 제목과 똑같아야 합니다.
+   다르면 화면에 "형식이 예상과 달라요"와 빠진 열 이름이 나옵니다. 시트 이름·헤더 행이 다르면 설정 파일에서 바꾸면 됩니다.
+3. **품번·샘플번호가 겹치지 않게** 해 주세요. 겹치면 뒤쪽 행은 건너뛰고 터미널에 경고가 나옵니다.
+4. **파일 형식은 `.xlsx`**만 됩니다. (`.xls`, `.csv`는 안 됨)
+5. **사진 경로**는 엑셀 폴더 기준입니다. 사진을 `images/` 아래에 두세요.
+6. **`/promo` 게시물**은 샘플번호로 상품을 찾습니다. 실제 샘플번호로 바꾸면 `promo.posts`의 `sampleIds`도 고쳐 주세요.
+7. **접속 제한이 없습니다.** `/inventory`(재고·금액)와 구매 문의 목록(이름·연락처)은 주소만 알면 누구나 볼 수 있습니다.
+   회사 밖에 공개하기 전에 로그인 기능을 붙이거나 회사 내부망에서만 실행하세요.
+8. **구매 문의(`data/orders.json`)에는 개인정보**가 들어 있습니다. git에 올라가지 않게 되어 있으니 그 설정을 지우지 마세요.
+
+---
+
+## 6. 배포(Vercel)에서 달라지는 점
+
+Vercel 같은 서버리스 환경은 파일을 바꾸거나 저장할 수 없어서 일부 기능을 끕니다. 화면에 안내 문구가 나옵니다.
+
+- 엑셀 실시간 반영 꺼짐 → 배포할 때 들어 있던 엑셀 내용만 보입니다.
+- 구매 문의 저장, 실제 방문 기록 꺼짐 → 광고 인사이트는 시뮬레이션 수치만 보입니다.
+
+엑셀 실시간 연동과 구매 문의까지 모두 쓰려면 **회사 PC나 사내 서버에서 `npm run build && npm start`로 실행**하세요.
+
+---
+
+## 기술 메모
+
+- Next.js 16 (App Router) · TypeScript · Tailwind CSS v4 · SheetJS(엑셀 읽기) · chokidar(파일 감시) · Chart.js
+- 실시간 반영: 서버가 엑셀 저장을 감지 → SSE(`/api/events`)로 화면에 전달. SSE가 안 되면 3초마다 자동 조회합니다.
+- Prisma 설정(`prisma/`)은 처음 세팅 때 넣어 둔 것으로, 지금은 DB를 쓰지 않습니다.

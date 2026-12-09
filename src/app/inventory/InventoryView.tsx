@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useMemo, useState } from "react";
 import { useExcelLive } from "@/components/live/ExcelLiveProvider";
+import { ExcelProblem } from "@/components/live/ExcelProblem";
 import { LiveStatus } from "@/components/live/LiveStatus";
 import { Modal } from "@/components/Modal";
 import type { InventoryItem, SizeKey } from "@/lib/excel/types";
@@ -158,9 +159,8 @@ export function InventoryView() {
       ) : !inventory ? (
         <p className="mt-10 text-center text-zinc-500">재고 데이터를 불러오는 중…</p>
       ) : !inventory.data ? (
-        <div className="mt-8 rounded-lg border border-red-200 bg-red-50 p-6 text-red-800">
-          <p className="font-semibold">재고 엑셀을 읽을 수 없습니다.</p>
-          <p className="mt-1 text-sm">{inventory.error}</p>
+        <div className="mt-8">
+          <ExcelProblem snapshot={inventory} />
         </div>
       ) : (
         <>

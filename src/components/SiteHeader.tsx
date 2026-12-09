@@ -2,14 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-
-export const NAV_ITEMS = [
-  { href: "/", label: "홈" },
-  { href: "/inventory", label: "재고현황" },
-  { href: "/sale", label: "샘플세일" },
-  { href: "/promo", label: "홍보계정" },
-  { href: "/insights", label: "광고 인사이트" },
-] as const;
+import { NAV_ITEMS } from "./nav";
 
 /** 모든 페이지 공통 메뉴 */
 export function SiteHeader() {

@@ -9,7 +9,7 @@ import type { Snapshot } from "./store";
 export function snapshotResponse(snap: Snapshot) {
   if (!snap.data) {
     return NextResponse.json(
-      { ok: false, error: snap.error ?? "엑셀을 아직 읽지 못했습니다." },
+      { ok: false, error: snap.error ?? "엑셀을 아직 읽지 못했습니다.", errorKind: snap.errorKind },
       { status: 503 },
     );
   }
@@ -18,6 +18,7 @@ export function snapshotResponse(snap: Snapshot) {
     ...snap.data,
     stale: snap.error !== null,
     error: snap.error,
+    errorKind: snap.errorKind,
     version: snap.version,
   });
 }

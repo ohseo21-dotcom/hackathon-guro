@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { useExcelLive } from "@/components/live/ExcelLiveProvider";
+import { ExcelProblem } from "@/components/live/ExcelProblem";
 import type { SampleItem } from "@/lib/excel/types";
 import { num } from "@/lib/format";
 import { simulate } from "@/lib/simulation";
@@ -51,6 +52,11 @@ export function PromoView() {
       <p className="bg-zinc-100 px-4 py-2 text-center text-xs text-zinc-500">
         ※ 데모용 가상 홍보 계정입니다. 실제 SNS와 연결되어 있지 않습니다.
       </p>
+      {samples && !samples.data && (
+        <div className="px-4 pt-4">
+          <ExcelProblem snapshot={samples} />
+        </div>
+      )}
 
       {/* 프로필 */}
       <section className="px-4 pt-6" aria-label="계정 프로필">

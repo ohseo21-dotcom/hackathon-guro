@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ExcelLiveProvider } from "@/components/live/ExcelLiveProvider";
 import { LiveNotice } from "@/components/live/LiveNotice";
+import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import "./globals.css";
 
@@ -17,7 +18,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "NULOOK",
-  description: "누룩코리아 재고 현황 · 샘플 세일",
+  description: "누룩코리아 NULOOK — 샘플 세일 · 재고 현황 · 광고 인사이트",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -26,12 +27,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="ko"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col bg-white text-zinc-800">
+      <body className="flex min-h-full flex-col bg-white text-zinc-800 break-keep">
         {/* 엑셀 실시간 연동: 사이트 전체가 연결 하나를 같이 씁니다. */}
         <ExcelLiveProvider>
           <LiveNotice />
           <SiteHeader />
           {children}
+          <SiteFooter />
         </ExcelLiveProvider>
       </body>
     </html>

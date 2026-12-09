@@ -144,10 +144,11 @@ export function ExcelLiveProvider({ children }: { children: ReactNode }) {
                   kind,
                   data: body,
                   error: body.error ?? null,
+                  errorKind: body.errorKind ?? null,
                   errorAt: null,
                   version: body.version,
                 }
-              : { kind, data: prev?.data ?? null, error: body.error, errorAt: null, version: -1 };
+              : { kind, data: prev?.data ?? null, error: body.error, errorKind: body.errorKind ?? "unknown", errorAt: null, version: -1 };
             if (
               prev?.data?.readAt !== next.data?.readAt ||
               prev?.error !== next.error ||
