@@ -4,26 +4,21 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
-import { DataTag } from "@/components/data/DataTag";
 import { useExcelLive } from "@/components/live/ExcelLiveProvider";
 import { ExcelProblem } from "@/components/live/ExcelProblem";
 import { Countdown } from "@/components/shop/Countdown";
 import { Rack } from "@/components/shop/Rack";
 import type { SampleItem } from "@/lib/excel/types";
-import { num, won } from "@/lib/format";
-import { inventorySummary } from "@/lib/inventory-stats";
+import { won } from "@/lib/format";
 import { isSoldOut, maxDiscountPercent, rackPicks, saleCategories } from "@/lib/sale";
-import { simulate } from "@/lib/simulation";
-import { useNow } from "@/lib/useNow";
-import { useRealStats } from "@/lib/useRealStats";
 import { nulookConfig } from "@/nulook.config";
 import { ProductCard } from "./sale/ProductCard";
 
 const NEW_IN_COUNT = 4;
 
-/** 홈: 샘플세일 배너 · 대표 상품 · 카테고리 · 신상 샘플 · (관리자) 재고/인사이트 요약 */
+/** 홈 (손님용): 샘플세일 배너 · 대표 상품 · 카테고리 · 신상 샘플 */
 export function HomeView() {
-  const { samples, inventory, isHighlighted, isAdmin } = useExcelLive();
+  const { samples, isHighlighted, isAdmin } = useExcelLive();
   const router = useRouter();
   const items = useMemo(() => samples?.data?.items ?? [], [samples]);
 
@@ -169,16 +164,6 @@ export function HomeView() {
         </>
       )}
 
-      {/* 요약: 재고 · 광고 인사이트 (회사 내부 정보라 관리자에게만) */}
-      {isAdmin && (
-        <section className="mx-auto max-w-6xl px-4 pt-16" aria-labelledby="home-now-title">
-          <SectionHead eyebrow="NULOOK NOW" title="지금 누룩은" id="home-now-title" />
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
-            <InventoryCard snapshot={inventory} />
-            <InsightsCard />
-          </div>
-        </section>
-      )}
       <div className="h-16" />
     </main>
   );
@@ -253,101 +238,6 @@ function Featured({ item, onOpen }: { item: SampleItem | undefined; onOpen: (s: 
         </span>
       </span>
     </button>
-  );
-}
-
-function Stat({ label, value, alert }: { label: string; value: string; alert?: boolean }) {
-  return (
-    <div>
-      <p className="text-xs text-zinc-500">{label}</p>
-      <p className={`mt-0.5 text-lg font-bold tabular-nums ${alert ? "text-red-700" : "text-zinc-900"}`}>{value}</p>
-    </div>
-  );
-}
-
-function SummaryCard({
-  eyebrow,
-  title,
-  href,
-  linkLabel,
-  children,
-}: {
-  eyebrow: string;
-  title: React.ReactNode;
-  href: string;
-  linkLabel: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col rounded-xl border border-zinc-200 p-5">
-      <p className="text-[10px] tracking-[0.3em] text-zinc-400">{eyebrow}</p>
-      <h3 className="mt-1 flex items-center gap-2 font-bold">{title}</h3>
-      <div className="mt-4 flex-1">{children}</div>
-      <Link href={href} className="mt-5 text-sm font-medium text-navy underline-offset-4 hover:underline">
-        {linkLabel} →
-      </Link>
-    </div>
-  );
-}
-
-function InventoryCard({ snapshot }: { snapshot: ReturnType<typeof useExcelLive>["inventory"] }) {
-  const summary = useMemo(() => inventorySummary(snapshot?.data?.items ?? []), [snapshot]);
-  return (
-    <SummaryCard eyebrow="INVENTORY" title="재고 요약" href="/inventory" linkLabel="재고현황 보기">
-      {!snapshot ? (
-        <p className="text-sm text-zinc-500">불러오는 중…</p>
-      ) : !snapshot.data ? (
-        <ExcelProblem snapshot={snapshot} />
-      ) : (
-        <div className="grid grid-cols-2 gap-4">
-          <Stat label="총 품목 수" value={`${num(summary.itemCount)}개`} />
-          <Stat label="총 재고 수량" value={`${num(summary.totalQty)}장`} />
-          <Stat label="총 재고금액" value={won(summary.totalValue)} />
-          <Stat label="품절 품목 수" value={`${num(summary.soldOutCount)}개`} alert={summary.soldOutCount > 0} />
-        </div>
-      )}
-    </SummaryCard>
-  );
-}
-
-function InsightsCard() {
-  const now = useNow(3000);
-  const sim = useMemo(() => (now === null ? null : simulate(now)), [now]);
-  const real = useRealStats();
-  const t = sim?.totals;
-  return (
-    <SummaryCard
-      eyebrow="AD INSIGHTS"
-      title={
-        <>
-          광고 인사이트 요약 <DataTag>시뮬레이션</DataTag>
-        </>
-      }
-      href="/insights"
-      linkLabel="광고 인사이트 보기"
-    >
-      <div className="grid grid-cols-2 gap-4">
-        <Stat label="노출수" value={t ? num(Math.floor(t.impressions)) : "–"} />
-        <Stat label="클릭수" value={t ? num(Math.floor(t.clicks)) : "–"} />
-        <Stat label="CTR" value={t ? `${(t.ctr * 100).toFixed(2)}%` : "–"} />
-        <Stat label="사이트 유입" value={t ? num(Math.floor(t.siteVisits)) : "–"} />
-      </div>
-      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-zinc-100 pt-3 text-sm">
-        <DataTag real>실제</DataTag>
-        {real && !real.enabled ? (
-          <span className="text-zinc-500">배포 환경에서는 기록하지 않습니다.</span>
-        ) : (
-          <>
-            <span>
-              /sale 방문 <b className="tabular-nums">{real ? num(real.saleVisits) : "–"}</b>
-            </span>
-            <span>
-              구매 문의 <b className="tabular-nums">{real ? num(real.inquiries) : "–"}</b>
-            </span>
-          </>
-        )}
-      </div>
-    </SummaryCard>
   );
 }
 
