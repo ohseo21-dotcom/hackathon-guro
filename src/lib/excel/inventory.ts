@@ -19,6 +19,10 @@ const COLUMNS = {
   location: { header: "보관위치", required: true },
   imageFile: { header: "이미지파일", required: true },
   updatedAt: { header: "최종수정일", required: false },
+  // 아래 열은 없어도 됩니다. 엑셀에 열을 추가하면 재고 카탈로그·라인시트에 나옵니다.
+  moq: { header: "MOQ", required: false },
+  incomingDate: { header: "입고예정일", required: false },
+  description: { header: "상품설명", required: false },
 } as const;
 
 const SIZE_KEYS: SizeKey[] = ["S", "M", "L", "XL"];
@@ -67,6 +71,12 @@ export async function readInventory(): Promise<ExcelResult<InventoryItem>> {
       warnings.push(`${row.excelRow}행 ${code}: 사진 파일을 찾을 수 없습니다 (${imageFile}).`);
     }
 
+    let moq = toNumber(row.get("moq"));
+    if (moq !== null && (!Number.isInteger(moq) || moq < 1)) {
+      warnings.push(`${row.excelRow}행 ${code}: MOQ(${row.get("moq")})는 1 이상의 정수여야 합니다. 이 값은 무시합니다.`);
+      moq = null;
+    }
+
     items.push({
       code,
       name,
@@ -83,6 +93,9 @@ export async function readInventory(): Promise<ExcelResult<InventoryItem>> {
       imageFile,
       imageUrl,
       updatedAt: formatDate(row.get("updatedAt")),
+      moq,
+      incomingDate: formatDate(row.get("incomingDate")),
+      description: toText(row.get("description")).slice(0, 500),
     });
   }
 

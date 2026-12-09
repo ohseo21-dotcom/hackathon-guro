@@ -34,7 +34,7 @@ export async function GET(request: Request) {
     [`NULOOK 라인시트${category ? ` · ${category}` : ""}`],
     [`재고 기준: ${stamp} · 수량은 바뀔 수 있습니다`],
     [],
-    ["카테고리", "상품", "소재", "품번", "컬러", ...SIZES, "FREE", "합계"],
+    ["카테고리", "상품", "소재", "품번", "컬러", ...SIZES, "FREE", "합계", "MOQ", "입고예정일", "상품설명"],
   ];
   for (const s of styles) {
     for (const v of s.variants) {
@@ -47,6 +47,9 @@ export async function GET(request: Request) {
         ...SIZES.map((size) => (v.isFreeSize ? null : (v.sizes[size] ?? 0))),
         v.isFreeSize ? (v.sizes.S ?? 0) : null,
         v.totalQty,
+        v.moq,
+        v.incomingDate,
+        v.description || null,
       ]);
     }
   }
@@ -54,8 +57,8 @@ export async function GET(request: Request) {
   rows.push([], ["", "", "", "", "합계", ...SIZES.map(() => null), null, total]);
 
   const sheet = XLSX.utils.aoa_to_sheet(rows);
-  sheet["!cols"] = [{ wch: 10 }, { wch: 26 }, { wch: 22 }, { wch: 12 }, { wch: 14 }, ...SIZES.map(() => ({ wch: 7 })), { wch: 7 }, { wch: 8 }];
-  sheet["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 3, c: 0 }, e: { r: 3 + Math.max(1, rows.length - 6), c: 10 } }) };
+  sheet["!cols"] = [{ wch: 10 }, { wch: 26 }, { wch: 22 }, { wch: 12 }, { wch: 14 }, ...SIZES.map(() => ({ wch: 7 })), { wch: 7 }, { wch: 8 }, { wch: 7 }, { wch: 12 }, { wch: 40 }];
+  sheet["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 3, c: 0 }, e: { r: 3 + Math.max(1, rows.length - 6), c: 13 } }) };
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, sheet, "라인시트");
   const buffer: Buffer = XLSX.write(book, { type: "buffer", bookType: "xlsx" });

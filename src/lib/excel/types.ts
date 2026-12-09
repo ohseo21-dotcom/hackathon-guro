@@ -17,6 +17,12 @@ export type InventoryItem = {
   imageFile: string; // 엑셀 '이미지파일' 칸 원래 값
   imageUrl: string | null; // 웹에서 쓸 경로 (/images/...). 사진 파일이 없으면 null
   updatedAt: string | null; // 최종수정일 (YYYY-MM-DD)
+  /** (선택 열) 최소 오더 수량 — 이 품번(컬러) 하나에 사이즈 합계로 최소 몇 장. 없으면 null */
+  moq: number | null;
+  /** (선택 열) 입고 예정일 — 날짜 또는 "1월 중순" 같은 글자. 없으면 null */
+  incomingDate: string | null;
+  /** (선택 열) 상품 설명 */
+  description: string;
 };
 
 export type SampleStatus = "판매중" | "예약중" | "품절";

@@ -3,6 +3,7 @@ import path from "node:path";
 import { nulookConfig } from "@/nulook.config";
 import { broadcast, getSnapshot } from "./excel/store";
 import type { InventoryItem, SizeKey } from "./excel/types";
+import { underMoq } from "./stock-catalog";
 
 /**
  * 바이어 오더 요청 (재고 카탈로그 /stock 에서 컬러·사이즈별 수량을 적어 보냄)
@@ -145,6 +146,13 @@ export async function createBuyerOrder(
     const stock = stockOf(item, line.size);
     if (stock === null) problems.push(`${line.code}: ${line.size} 사이즈가 없는 상품입니다.`);
     else if (line.qty > stock) problems.push(`${line.styleName} ${line.color} ${line.size}: 재고(${stock}장)보다 많습니다.`);
+  }
+  // MOQ: 품번(컬러)마다 사이즈 합계가 최소 수량 이상이어야 합니다.
+  const perCode = new Map<string, number>();
+  for (const line of merged.values()) perCode.set(line.code, (perCode.get(line.code) ?? 0) + line.qty);
+  for (const [code, qty] of perCode) {
+    const item = byCode.get(code)!;
+    if (underMoq(item, qty)) problems.push(`${item.name} ${item.color}: 최소 ${item.moq}장부터 오더할 수 있습니다 (지금 ${qty}장).`);
   }
   if (problems.length > 0) throw new BuyerOrderError(problems.slice(0, 5).join("\n"), 409);
 

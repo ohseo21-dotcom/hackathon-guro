@@ -20,6 +20,14 @@ export type StyleGroup = {
   hasGaps: boolean;
   cover: InventoryItem;
   updatedAt: string | null;
+  /** 상품 설명 (컬러 행 중 처음 적힌 것) */
+  description: string;
+  /** 모든 컬러의 MOQ가 같으면 그 값, 컬러마다 다르거나 없으면 null (컬러별 값은 variants[].moq) */
+  moq: number | null;
+  /** MOQ가 적힌 컬러가 하나라도 있는가 */
+  hasMoq: boolean;
+  /** 입고 예정일이 적힌 컬러가 하나라도 있는가 */
+  hasIncoming: boolean;
 };
 
 export const SIZES: SizeKey[] = ["S", "M", "L", "XL"];
@@ -61,6 +69,10 @@ export function groupStyles(items: InventoryItem[]): StyleGroup[] {
       // 대표 사진: 재고가 가장 많은 컬러
       cover: [...(withImage.length ? withImage : variants)].sort((a, b) => b.totalQty - a.totalQty)[0],
       updatedAt: variants.map((v) => v.updatedAt).filter((d): d is string => !!d).sort().at(-1) ?? null,
+      description: variants.find((v) => v.description)?.description ?? "",
+      moq: new Set(variants.map((v) => v.moq)).size === 1 ? first.moq : null,
+      hasMoq: variants.some((v) => v.moq !== null),
+      hasIncoming: variants.some((v) => !!v.incomingDate),
     });
   }
   return styles;
@@ -101,6 +113,10 @@ const SWATCH: Record<string, string> = {
   버건디: "#7a1f2b",
 };
 export const swatchOf = (color: string): string | null => SWATCH[colorLabel(color).replace(/\s/g, "")] ?? null;
+
+/** MOQ 확인: 이 품번에 담은 수량(사이즈 합계)이 0보다 크고 MOQ보다 적으면 true */
+export const underMoq = (item: Pick<InventoryItem, "moq">, qty: number) =>
+  item.moq !== null && qty > 0 && qty < item.moq;
 
 /** 표를 메신저·메일에 붙여넣을 수 있는 글자로 (탭으로 구분 → 엑셀에 붙여넣어도 칸이 나뉩니다) */
 export function styleAsText(style: StyleGroup): string {

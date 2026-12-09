@@ -141,9 +141,11 @@ function StyleBlock({ style }: { style: StyleGroup }) {
             {style.name} <span className="font-mono text-xs font-normal text-zinc-500">{style.id}</span>
           </p>
           <p className="text-xs text-zinc-600">
-            {style.material && `${style.material} · `}합계 <b className="text-zinc-900">{num(style.totalQty)}</b>장
+            {style.material && `${style.material} · `}
+            {style.moq !== null && `MOQ 컬러별 ${num(style.moq)}장 · `}합계 <b className="text-zinc-900">{num(style.totalQty)}</b>장
           </p>
         </div>
+        {style.description && <p className="mt-0.5 text-xs whitespace-pre-line text-zinc-600">{style.description}</p>}
         <table className="mt-1.5 w-full table-fixed text-xs tabular-nums">
           <thead className="text-zinc-500">
             <tr className="border-b border-zinc-200">
@@ -172,6 +174,8 @@ function StyleBlock({ style }: { style: StyleGroup }) {
                       {sw && <span className="h-2.5 w-2.5 rounded-full border border-zinc-300" style={{ background: sw }} />}
                       {colorLabel(v.color)}
                     </span>
+                    {style.moq === null && v.moq !== null && <span className="ml-1.5 text-[10px] text-zinc-500">MOQ {num(v.moq)}</span>}
+                    {v.incomingDate && <span className="ml-1.5 text-[10px] font-medium text-navy">입고 예정 {v.incomingDate}</span>}
                   </td>
                   <td className="py-1 font-mono text-[11px] text-zinc-500">{v.code}</td>
                   {cells.map((q, i) => (

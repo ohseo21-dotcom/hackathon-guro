@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Modal } from "@/components/Modal";
 import type { InventoryItem } from "@/lib/excel/types";
 import { num } from "@/lib/format";
-import { colorLabel, type StyleGroup } from "@/lib/stock-catalog";
+import { colorLabel, underMoq, type StyleGroup } from "@/lib/stock-catalog";
 import { parseCartKey, stockFor, type CartSize, type OrderCartApi } from "./order-cart";
 
 const CONTACT_KEY = "nulook:stock-order-contact";
@@ -98,6 +98,17 @@ export function OrderSheet({
   }, [cart.cart, byCode, styleOf]);
 
   const problems = groups.flatMap((g) => g.lines).filter((l) => l.stock === null || l.qty > l.stock);
+  // MOQ: 품번(컬러)마다 사이즈 합계가 최소 수량 이상이어야 합니다.
+  const moqProblems = useMemo(() => {
+    const perCode = new Map<string, { item: InventoryItem; qty: number }>();
+    for (const l of groups.flatMap((g) => g.lines)) {
+      if (!l.item) continue;
+      const p = perCode.get(l.code) ?? { item: l.item, qty: 0 };
+      p.qty += l.qty;
+      perCode.set(l.code, p);
+    }
+    return [...perCode.values()].filter((p) => underMoq(p.item, p.qty));
+  }, [groups]);
 
   const close = () => {
     setError(null);
@@ -228,6 +239,15 @@ export function OrderSheet({
               재고보다 많거나 더 이상 없는 항목이 {problems.length}개 있어요. 빨간 칸의 수량을 고쳐 주세요.
             </p>
           )}
+          {moqProblems.length > 0 && (
+            <div role="alert" className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-700">
+              {moqProblems.map((p) => (
+                <p key={p.item.code}>
+                  {p.item.name} {colorLabel(p.item.color)}: 최소 {num(p.item.moq)}장부터 오더할 수 있어요. (지금 {num(p.qty)}장)
+                </p>
+              ))}
+            </div>
+          )}
 
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
             <label className="block text-sm">
@@ -279,7 +299,7 @@ export function OrderSheet({
             </button>
             <button
               type="submit"
-              disabled={busy || cart.lineCount === 0 || problems.length > 0}
+              disabled={busy || cart.lineCount === 0 || problems.length > 0 || moqProblems.length > 0}
               className="h-11 rounded-full bg-zinc-900 px-7 text-sm font-semibold text-white hover:bg-zinc-700 disabled:opacity-40"
             >
               {busy ? "보내는 중…" : `오더 요청 보내기 (${num(cart.totalQty)}장)`}

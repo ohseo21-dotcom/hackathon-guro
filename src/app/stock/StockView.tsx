@@ -16,6 +16,7 @@ import {
   SIZES,
   styleAsText,
   swatchOf,
+  underMoq,
   type StyleGroup,
 } from "@/lib/stock-catalog";
 import { nulookConfig } from "@/nulook.config";
@@ -269,6 +270,9 @@ function StyleCard({
           <span className="absolute top-2 left-2 rounded-sm bg-white/90 px-1.5 py-0.5 text-[11px] font-medium text-zinc-700">
             {style.variants.length}컬러
           </span>
+          {style.hasIncoming && (
+            <span className="absolute top-2 right-2 rounded-sm bg-navy px-1.5 py-0.5 text-[11px] font-medium text-white">입고 예정</span>
+          )}
           {soldOut && (
             <span className="absolute inset-0 flex items-center justify-center">
               <span className="border-y border-zinc-900 px-3 py-1 text-sm font-bold tracking-[0.3em]">SOLD OUT</span>
@@ -352,6 +356,8 @@ function StyleDetail({
   const overStock = (v: StyleGroup["variants"][number], s: (typeof SIZES)[number]) =>
     draftQty(cartKey(v.code, sizeKeyOf(s))) > (v.sizes[s] ?? 0);
   const draftHasOver = !!style && !!draft && style.variants.some((v) => columns.some((s) => overStock(v, s)));
+  const draftRowQty = (v: StyleGroup["variants"][number]) => columns.reduce((sum, s) => sum + draftQty(cartKey(v.code, sizeKeyOf(s))), 0);
+  const draftMoqRows = style && draft ? style.variants.filter((v) => underMoq(v, draftRowQty(v))) : [];
 
   const addToCart = () => {
     if (!style || !draft) return;
@@ -424,6 +430,12 @@ function StyleDetail({
               </p>
               <h2 className="mt-1 text-xl font-bold">{style.name}</h2>
               {style.material && <p className="mt-0.5 text-sm text-zinc-500">{style.material}</p>}
+              {style.description && <p className="mt-2 text-sm whitespace-pre-line text-zinc-700">{style.description}</p>}
+              {style.hasMoq && (
+                <p className="mt-2 inline-block rounded bg-navy-light px-2 py-0.5 text-xs font-medium text-navy">
+                  {style.moq !== null ? `MOQ 컬러별 ${num(style.moq)}장` : "MOQ 컬러마다 다름 (표 참고)"}
+                </p>
+              )}
             </div>
 
             <div className="mt-4 overflow-x-auto">
@@ -455,6 +467,14 @@ function StyleDetail({
                           <span>
                             <span className="block font-medium text-zinc-900">{colorLabel(v.color)}</span>
                             <span className="block font-mono text-[10px] text-zinc-400 sm:text-[11px]">{v.code}</span>
+                            {style.moq === null && v.moq !== null && (
+                              <span className="block text-[10px] text-navy">MOQ {num(v.moq)}</span>
+                            )}
+                            {v.incomingDate && (
+                              <span className="block text-[10px] font-medium text-navy">
+                                입고 예정 <span className="whitespace-nowrap">{v.incomingDate}</span>
+                              </span>
+                            )}
                           </span>
                         </span>
                       </th>
@@ -493,8 +513,8 @@ function StyleDetail({
                           </td>
                         );
                       })}
-                      <td className="py-2 pl-2 text-right font-semibold tabular-nums">
-                        {draft ? num(columns.reduce((sum, s) => sum + draftQty(cartKey(v.code, sizeKeyOf(s))), 0)) : num(v.totalQty)}
+                      <td className={`py-2 pl-2 text-right font-semibold tabular-nums ${draftMoqRows.includes(v) ? "text-red-700" : ""}`}>
+                        {draft ? num(draftRowQty(v)) : num(v.totalQty)}
                       </td>
                     </tr>
                   ))}
@@ -540,11 +560,16 @@ function StyleDetail({
                   <p className="font-semibold">원하시는 수량을 칸에 적어 주세요</p>
                   <p className="mt-1 text-zinc-600">여러 상품을 담은 뒤 한 번에 요청할 수 있어요.</p>
                   {draftHasOver && <p className="mt-2 text-red-700">재고보다 많은 칸이 있어요. 빨간 칸을 고쳐 주세요.</p>}
+                  {draftMoqRows.map((v) => (
+                    <p key={v.code} className="mt-2 text-red-700">
+                      {colorLabel(v.color)}: 최소 {num(v.moq)}장부터 오더할 수 있어요. (지금 {num(draftRowQty(v))}장)
+                    </p>
+                  ))}
                   <div className="mt-3 flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={addToCart}
-                      disabled={draftHasOver}
+                      disabled={draftHasOver || draftMoqRows.length > 0}
                       className="inline-flex h-10 items-center rounded-full bg-zinc-900 px-5 text-sm font-semibold text-white hover:bg-zinc-700 disabled:opacity-40"
                     >
                       오더 목록에 담기
