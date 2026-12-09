@@ -49,3 +49,6 @@ next-env.d.ts
 
 # 엑셀 폴더에서 복사되는 사진 (npm run sync-images)
 /public/images
+
+# 엑셀이 파일을 열고 있을 때 생기는 잠금 파일
+~$*

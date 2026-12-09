@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { clock } from "@/lib/format";
 import { nulookFiles } from "./labels";
 import { useExcelLive } from "./ExcelLiveProvider";
 
@@ -32,7 +33,7 @@ export function LiveNotice() {
         >
           <strong>{nulookFiles[s!.kind]}을(를) 읽지 못했습니다.</strong>{" "}
           {s!.data
-            ? `마지막 정상 데이터(${s!.data.count}건, ${new Date(s!.data.readAt).toLocaleTimeString("ko-KR")})를 보여주고 있습니다.`
+            ? `마지막 정상 데이터(${s!.data.count}건, ${clock(s!.data.readAt)})를 보여주고 있습니다.`
             : "보여줄 데이터가 없습니다."}
           <div className="mt-0.5 text-xs text-red-700">{s!.error}</div>
         </div>
@@ -45,7 +46,7 @@ export function LiveNotice() {
         >
           <span>
             <strong>
-              방금 엑셀에서 업데이트됨 ({new Date(lastUpdate.at).toLocaleTimeString("ko-KR")})
+              방금 엑셀에서 업데이트됨 ({clock(lastUpdate.at)})
             </strong>
             <span className="ml-2 text-yellow-800">
               {nulookFiles[lastUpdate.kind]} · 추가 {lastUpdate.added} · 수정 {lastUpdate.changed} ·

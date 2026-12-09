@@ -1,26 +1,23 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
+/* NULOOK 디자인 기본값: 흰 배경, 대표색 남색, 포인트 벽돌색 */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-navy: #1f3a5f;
+  --color-navy-dark: #152a45;
+  --color-navy-light: #e8eef5;
+  --color-brick: #8a3b2e;
+  --color-brick-light: #f6ebe8;
+  --font-sans:
+    var(--font-geist-sans), "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "맑은 고딕",
+    sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: #ffffff;
+  color: #1f2937;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
 }
