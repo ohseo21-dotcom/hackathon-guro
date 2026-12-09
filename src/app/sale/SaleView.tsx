@@ -37,6 +37,22 @@ export function SaleView() {
     const post = params.get("post");
     if (utm) setSource(post ? `${utm}:${post}` : utm); // eslint-disable-line react-hooks/set-state-in-effect -- 주소창은 브라우저에서만 읽을 수 있음
 
+    // 실제 방문 기록 (광고 인사이트의 "실제" 수치). 새로고침으로 부풀지 않게 세션·유입경로별 1회만.
+    const visitKey = `nulook:sale-visit:${utm ?? "direct"}:${post ?? ""}`;
+    try {
+      if (!sessionStorage.getItem(visitKey)) {
+        sessionStorage.setItem(visitKey, "1");
+        void fetch("/api/track", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source: utm, post: post ? Number(post) : null }),
+          keepalive: true,
+        }).catch(() => {});
+      }
+    } catch {
+      // 사생활 보호 모드 등으로 sessionStorage를 못 쓰면 기록하지 않습니다.
+    }
+
     const end = Date.parse(nulookConfig.sale.endsAt);
     const check = () => setSaleEnded(Date.now() >= end);
     check();

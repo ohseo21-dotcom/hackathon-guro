@@ -28,4 +28,39 @@ export const nulookConfig = {
 
   /** 구매 문의 저장 파일 (프로젝트 루트 기준). 엑셀에는 쓰지 않습니다. 개인정보라 git에 올리지 않습니다. */
   ordersFile: "data/orders.json",
+
+  /** 실제 방문 기록 파일 (/sale 방문 수, 홍보 유입 수). 개인정보 없이 시간대별 숫자만 저장합니다. */
+  analyticsFile: "data/analytics.json",
+
+  /** 가상 홍보 계정 (/promo). 실제 SNS와 연결되지 않는 데모용입니다. */
+  promo: {
+    account: "nulook_samplesale",
+    displayName: "NULOOK 샘플세일",
+    bio: ["누룩코리아 중국 사무실 샘플을 최대 70% 할인 중", "한 장뿐인 샘플 · 사이즈 한정", "👇 샘플세일 바로가기"],
+    /** 가상 숫자 (팔로워는 캠페인 진행에 따라 조금씩 늘어납니다) */
+    baseFollowers: 12480,
+    following: 38,
+    /** 광고 게시물 6개: 들어갈 샘플번호와 문구. 링크는 /sale?utm_source=promo&post=번호 */
+    posts: [
+      { sampleIds: ["CN-SMP-007"], headline: "WINTER COAT\n50% OFF", caption: "울 블렌드 롱코트, 샘플 단 한 벌씩. 이번 겨울 가장 따뜻한 할인 🧥" },
+      { sampleIds: ["CN-SMP-005", "CN-SMP-008"], headline: "OUTER\nUP TO 70%", caption: "데님 트러커부터 숏 패딩 베스트까지. 아우터 샘플 최대 70% OFF" },
+      { sampleIds: ["CN-SMP-003", "CN-SMP-004"], headline: "KNIT\nLAST PIECES", caption: "니트 가디건·케이블 조끼, 남은 수량 단 2~3개 🧶" },
+      { sampleIds: ["CN-SMP-013", "CN-SMP-014"], headline: "DRESS\n70% OFF", caption: "코튼 플레어 원피스와 셔츠 원피스. 봄 샘플 미리 만나보세요 🌸" },
+      { sampleIds: ["CN-SMP-016", "CN-SMP-018"], headline: "BOTTOMS\n70% OFF", caption: "와이드 슬랙스, 카고 팬츠 — 하의 샘플 70% 할인" },
+      { sampleIds: ["CN-SMP-020", "CN-SMP-021", "CN-SMP-022"], headline: "ACCESSORIES\nFROM 8,700원", caption: "토트백·버킷햇·볼캡, 선물하기 좋은 잡화 샘플 🎁" },
+    ],
+  },
+
+  /** 광고 인사이트 시뮬레이션 (/insights) */
+  campaign: {
+    /**
+     * 캠페인 시작 시각. "auto"면 '어제 오전 9시(한국 시간)'로 잡아서 언제 열어도 캠페인이 진행 중으로 보입니다.
+     * 고정하려면 "2026-12-08T09:00:00+09:00"처럼 적으세요.
+     */
+    startsAt: "auto" as string,
+    /** 캠페인 기간(시간) */
+    durationHours: 72,
+    /** 시작 직후 시간당 노출수 (시뮬레이션 규모) */
+    peakImpressionsPerHour: 2400,
+  },
 } as const;
