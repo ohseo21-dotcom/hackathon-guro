@@ -29,12 +29,18 @@ export async function readSamples(): Promise<ExcelResult<SampleItem>> {
 
   const items: SampleItem[] = [];
   const warnings: string[] = [];
+  const seen = new Set<string>();
 
   for (const row of rows) {
     const id = toText(row.get("id"));
     const name = toText(row.get("name"));
     // 빈 행과 품명 없는 안내문 행("판매상태 값: ...")은 건너뜁니다.
     if (!id || id === "합계" || !name) continue;
+    if (seen.has(id)) {
+      warnings.push(`${row.excelRow}행 ${id}: 샘플번호가 중복되어 이 행은 건너뛰었습니다. 번호를 고유하게 바꿔 주세요.`);
+      continue;
+    }
+    seen.add(id);
 
     const qty = toNumber(row.get("qty")) ?? 0;
     const listPrice = toNumber(row.get("listPrice")) ?? 0;

@@ -1,0 +1,226 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import type { ExcelKind, Snapshot } from "@/lib/excel/store";
+import type { InventoryItem, SampleItem } from "@/lib/excel/types";
+
+/** 연결 방식: 실시간(SSE) / 3초 자동 조회 / 실시간 꺼짐(배포 환경) */
+export type LiveMode = "connecting" | "live" | "polling" | "static";
+
+export type LastUpdate = {
+  kind: ExcelKind;
+  at: number;
+  added: number;
+  changed: number;
+  removed: number;
+};
+
+type Snapshots = { inventory?: Snapshot<"inventory">; samples?: Snapshot<"samples"> };
+
+type LiveContextValue = {
+  inventory?: Snapshot<"inventory">;
+  samples?: Snapshot<"samples">;
+  mode: LiveMode;
+  lastUpdate: LastUpdate | null;
+  dismissUpdate: () => void;
+  /** 방금 추가·수정된 행인지 (2초간 true) */
+  isHighlighted: (kind: ExcelKind, key: string) => boolean;
+};
+
+const LiveContext = createContext<LiveContextValue | null>(null);
+
+const HIGHLIGHT_MS = 2000;
+const POLL_MS = 3000;
+
+export const itemKey = {
+  inventory: (item: InventoryItem) => item.code,
+  samples: (item: SampleItem) => item.id,
+};
+
+function keyOf(kind: ExcelKind, item: InventoryItem | SampleItem) {
+  return kind === "inventory"
+    ? itemKey.inventory(item as InventoryItem)
+    : itemKey.samples(item as SampleItem);
+}
+
+/** 이전/새 데이터를 비교해 추가·수정·삭제된 행을 찾습니다. */
+function diff(kind: ExcelKind, prev: Snapshot | undefined, next: Snapshot) {
+  const before = new Map<string, string>();
+  for (const item of prev?.data?.items ?? []) before.set(keyOf(kind, item), JSON.stringify(item));
+  const touched: string[] = [];
+  let added = 0;
+  let changed = 0;
+  const seen = new Set<string>();
+  for (const item of next.data?.items ?? []) {
+    const key = keyOf(kind, item);
+    seen.add(key);
+    const old = before.get(key);
+    if (old === undefined) {
+      added++;
+      touched.push(key);
+    } else if (old !== JSON.stringify(item)) {
+      changed++;
+      touched.push(key);
+    }
+  }
+  let removed = 0;
+  for (const key of before.keys()) if (!seen.has(key)) removed++;
+  return { touched, added, changed, removed };
+}
+
+export function ExcelLiveProvider({ children }: { children: ReactNode }) {
+  const [snapshots, setSnapshots] = useState<Snapshots>({});
+  const [mode, setMode] = useState<LiveMode>("connecting");
+  const [lastUpdate, setLastUpdate] = useState<LastUpdate | null>(null);
+  const [highlights, setHighlights] = useState<Record<string, number>>({});
+  const snapshotsRef = useRef<Snapshots>({});
+
+  /** 새 데이터를 받았을 때: 비교 → 강조·알림 → 저장 */
+  const apply = useCallback((next: Snapshot, isInitial: boolean) => {
+    const kind = next.kind;
+    const prev = snapshotsRef.current[kind];
+    snapshotsRef.current = { ...snapshotsRef.current, [kind]: next };
+    setSnapshots(snapshotsRef.current);
+
+    // 첫 데이터이거나, 읽기에 실패해 데이터가 그대로인 경우는 강조하지 않습니다.
+    if (isInitial || !prev?.data || !next.data || prev.data.readAt === next.data.readAt) return;
+
+    const { touched, added, changed, removed } = diff(kind, prev, next);
+    setLastUpdate({ kind, at: Date.now(), added, changed, removed });
+    if (touched.length > 0) {
+      const until = Date.now() + HIGHLIGHT_MS;
+      setHighlights((h) => {
+        const copy = { ...h };
+        for (const key of touched) copy[`${kind}:${key}`] = until;
+        return copy;
+      });
+    }
+  }, []);
+
+  // 강조가 끝난 행 정리
+  useEffect(() => {
+    const keys = Object.keys(highlights);
+    if (keys.length === 0) return;
+    const nextExpiry = Math.min(...Object.values(highlights));
+    const timer = setTimeout(
+      () => {
+        const now = Date.now();
+        setHighlights((h) => Object.fromEntries(Object.entries(h).filter(([, t]) => t > now)));
+      },
+      Math.max(0, nextExpiry - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [highlights]);
+
+  useEffect(() => {
+    let pollTimer: ReturnType<typeof setInterval> | undefined;
+    let received = false;
+    let closed = false;
+
+    /** SSE가 안 되면 3초마다 API를 조회합니다. */
+    const startPolling = () => {
+      if (pollTimer || closed) return;
+      setMode("polling");
+      const poll = async () => {
+        for (const kind of ["inventory", "samples"] as const) {
+          try {
+            const res = await fetch(`/api/${kind}`, { cache: "no-store" });
+            const body = await res.json();
+            const prev = snapshotsRef.current[kind];
+            const next: Snapshot = body.ok
+              ? {
+                  kind,
+                  data: body,
+                  error: body.error ?? null,
+                  errorAt: null,
+                  version: body.version,
+                }
+              : { kind, data: prev?.data ?? null, error: body.error, errorAt: null, version: -1 };
+            if (
+              prev?.data?.readAt !== next.data?.readAt ||
+              prev?.error !== next.error ||
+              !prev
+            ) {
+              apply(next, !prev);
+            }
+          } catch {
+            // 서버가 잠깐 꺼져 있으면 다음 주기에 다시 시도
+          }
+        }
+      };
+      void poll();
+      pollTimer = setInterval(poll, POLL_MS);
+    };
+
+    const es = new EventSource("/api/events");
+    es.addEventListener("snapshot", (e) => {
+      const body = JSON.parse((e as MessageEvent).data) as {
+        live: boolean;
+        inventory: Snapshot<"inventory">;
+        samples: Snapshot<"samples">;
+      };
+      const first = !received;
+      received = true;
+      // 재연결로 다시 받은 snapshot은 그 사이 바뀐 내용을 강조하기 위해 update처럼 비교합니다.
+      apply(body.inventory, first && !snapshotsRef.current.inventory);
+      apply(body.samples, first && !snapshotsRef.current.samples);
+      if (body.live) {
+        setMode("live");
+      } else {
+        es.close(); // 배포 환경: 실시간 감시 없음
+        setMode("static");
+      }
+    });
+    es.addEventListener("update", (e) => {
+      apply(JSON.parse((e as MessageEvent).data) as Snapshot, false);
+    });
+    es.onerror = () => {
+      if (es.readyState === EventSource.CLOSED || !received) {
+        // 한 번도 연결되지 않았거나 완전히 끊긴 경우 → 자동 조회로 대신합니다.
+        es.close();
+        startPolling();
+      }
+      // 그 외(일시적 끊김)에는 EventSource가 스스로 다시 연결합니다.
+    };
+
+    return () => {
+      closed = true;
+      es.close();
+      clearInterval(pollTimer);
+    };
+  }, [apply]);
+
+  const isHighlighted = useCallback(
+    (kind: ExcelKind, key: string) => (highlights[`${kind}:${key}`] ?? 0) > Date.now(),
+    [highlights],
+  );
+
+  const value = useMemo<LiveContextValue>(
+    () => ({
+      inventory: snapshots.inventory,
+      samples: snapshots.samples,
+      mode,
+      lastUpdate,
+      dismissUpdate: () => setLastUpdate(null),
+      isHighlighted,
+    }),
+    [snapshots, mode, lastUpdate, isHighlighted],
+  );
+
+  return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;
+}
+
+export function useExcelLive() {
+  const ctx = useContext(LiveContext);
+  if (!ctx) throw new Error("useExcelLive는 ExcelLiveProvider 안에서만 쓸 수 있습니다.");
+  return ctx;
+}

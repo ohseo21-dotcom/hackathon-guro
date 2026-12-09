@@ -1,16 +1,23 @@
 import { NextResponse } from "next/server";
-import { ExcelSourceError } from "./source";
+import type { Snapshot } from "./store";
 
-/** 엑셀 읽기 결과를 API 응답으로 바꿉니다. 실패하면 안내 문구를 담아 503으로 응답합니다. */
-export async function excelResponse<T>(read: () => Promise<T>) {
-  try {
-    return NextResponse.json({ ok: true, ...(await read()) });
-  } catch (error) {
-    const message =
-      error instanceof ExcelSourceError
-        ? error.message
-        : `엑셀을 읽는 중 예상하지 못한 오류가 발생했습니다: ${String(error)}`;
-    console.error("[엑셀 오류]", message);
-    return NextResponse.json({ ok: false, error: message }, { status: 503 });
+/**
+ * 저장소 데이터를 API 응답으로 바꿉니다.
+ * - 데이터가 있으면 200. 최근 읽기가 실패했다면 stale: true와 오류 문구를 함께 담습니다.
+ * - 한 번도 못 읽었으면 안내 문구를 담아 503.
+ */
+export function snapshotResponse(snap: Snapshot) {
+  if (!snap.data) {
+    return NextResponse.json(
+      { ok: false, error: snap.error ?? "엑셀을 아직 읽지 못했습니다." },
+      { status: 503 },
+    );
   }
+  return NextResponse.json({
+    ok: true,
+    ...snap.data,
+    stale: snap.error !== null,
+    error: snap.error,
+    version: snap.version,
+  });
 }

@@ -30,12 +30,18 @@ export async function readInventory(): Promise<ExcelResult<InventoryItem>> {
 
   const items: InventoryItem[] = [];
   const warnings: string[] = [];
+  const seen = new Set<string>();
 
   for (const row of rows) {
     const code = toText(row.get("code"));
     const name = toText(row.get("name"));
     // 빈 행, '합계' 행, 품명 없는 안내문 행("* 볼캡·양말은 ...")은 건너뜁니다.
     if (!code || code === "합계" || !name) continue;
+    if (seen.has(code)) {
+      warnings.push(`${row.excelRow}행 ${code}: 품번이 중복되어 이 행은 건너뛰었습니다. 품번을 고유하게 바꿔 주세요.`);
+      continue;
+    }
+    seen.add(code);
 
     const sizes = Object.fromEntries(
       SIZE_KEYS.map((k) => [k, toNumber(row.get(k))]),
