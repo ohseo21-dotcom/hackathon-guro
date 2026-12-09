@@ -50,6 +50,20 @@ export function parseBuyerSettings(input: { categories?: unknown; expiresAt?: un
   return out;
 }
 
+/**
+ * 바이어에게 보내는 링크의 사이트 주소.
+ * Vercel은 배포마다 따로 생기는 주소(프로젝트-abc123-팀.vercel.app)를 Vercel 로그인으로 잠가 두므로,
+ * 관리자가 어느 주소에서 링크를 만들든 대표 주소로 만듭니다.
+ * 1) 환경변수 SITE_URL (직접 정한 도메인)  2) Vercel 대표 주소  3) 없으면 null (지금 연 주소 사용)
+ */
+export function publicSiteOrigin(): string | null {
+  const custom = process.env.SITE_URL?.trim().replace(/\/+$/, "");
+  if (custom && /^https?:\/\/[^\s/]+$/i.test(custom)) return custom;
+  const production = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (production && /^[a-z0-9.-]+$/i.test(production)) return `https://${production}`;
+  return null;
+}
+
 /** 파일에 저장할 수 있는 환경인가 (Vercel에서는 불가) */
 export const BUYERS_EDITABLE = !process.env.VERCEL;
 

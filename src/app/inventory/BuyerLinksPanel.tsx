@@ -26,7 +26,6 @@ const when = (iso: string | null) =>
       })
     : "-";
 
-const linkOf = (b: Buyer) => `${window.location.origin}/b/${b.token}`;
 
 const scopeOf = (b: Buyer): Scope => ({
   categories: b.categories ?? [],
@@ -260,9 +259,23 @@ export function BuyerLinksPanel() {
     }
   };
 
+  // 링크에 쓸 사이트 주소: 서버가 알려 준 대표 주소 (없으면 지금 연 주소)
+  const [publicOrigin, setPublicOrigin] = useState<string | null>(null);
+  const origin = () => publicOrigin ?? window.location.origin;
+  const linkOf = (b: Buyer) => `${origin()}/b/${b.token}`;
+  /** 예전에 다른 주소로 기록된 링크도 대표 주소로 바꿔 보여 줍니다. */
+  const withOrigin = (link: string) => {
+    try {
+      return `${origin()}${new URL(link).pathname}`;
+    } catch {
+      return link;
+    }
+  };
+
   const load = useCallback(async () => {
     try {
       const body = await (await fetch("/api/admin/buyers", { cache: "no-store" })).json();
+      if (body.ok) setPublicOrigin(body.publicOrigin ?? null);
       setState(
         body.ok
           ? { status: "ok", editable: body.editable, buyers: body.buyers }
@@ -471,13 +484,13 @@ export function BuyerLinksPanel() {
                       공개: {r.categories?.length ? r.categories.join(", ") : "전체 카테고리"} · 기한:{" "}
                       {expiryText({ expiresAt: r.expiresAt } as Buyer)} · 만든 날 {when(r.createdAt)}
                     </p>
-                    {!expired && <p className="mt-1 truncate font-mono text-xs text-zinc-400 select-all">{r.link}</p>}
+                    {!expired && <p className="mt-1 truncate font-mono text-xs text-zinc-400 select-all">{withOrigin(r.link)}</p>}
                   </div>
                   <div className="flex gap-2 text-sm">
                     {!expired && (
                       <button
                         type="button"
-                        onClick={() => copyText(key, r.link)}
+                        onClick={() => copyText(key, withOrigin(r.link))}
                         className="rounded-md border border-zinc-300 px-3 py-1.5 hover:border-zinc-900"
                       >
                         {copiedId === key ? "복사됨 ✓" : "링크 복사"}

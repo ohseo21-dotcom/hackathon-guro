@@ -1,6 +1,6 @@
 import { connection, NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/admin-auth";
-import { BUYERS_EDITABLE, BuyerError, createBuyer, createSignedBuyer, readBuyers } from "@/lib/buyers";
+import { BUYERS_EDITABLE, BuyerError, createBuyer, createSignedBuyer, publicSiteOrigin, readBuyers } from "@/lib/buyers";
 import { adminOnly } from "@/lib/excel/respond";
 
 /** GET /api/admin/buyers — 바이어 링크 목록 (관리자 전용) */
@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   try {
     const buyers = await readBuyers();
     return NextResponse.json(
-      { ok: true, editable: BUYERS_EDITABLE, buyers: [...buyers].reverse() },
+      { ok: true, editable: BUYERS_EDITABLE, publicOrigin: publicSiteOrigin(), buyers: [...buyers].reverse() },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
