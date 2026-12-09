@@ -26,7 +26,7 @@ export function SiteHeader() {
   };
 
   return (
-    <header className="border-b border-zinc-200 bg-white">
+    <header className="border-b border-zinc-200 bg-white print:hidden">
       <div
         className={`mx-auto flex max-w-6xl px-4 ${
           isAdmin ? "flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-6" : "items-center justify-between gap-4"

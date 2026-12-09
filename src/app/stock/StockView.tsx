@@ -96,6 +96,14 @@ export function StockView() {
             {mode === "live" ? "실시간 재고" : "재고 기준"}
             {inventory?.data && ` · ${clock(inventory.data.readAt)}`}
           </p>
+          <div className="mt-3 flex justify-center gap-4 text-sm">
+            <Link href="/stock/linesheet" className="font-medium text-zinc-700 underline-offset-4 hover:underline">
+              라인시트 PDF
+            </Link>
+            <a href="/api/stock/export" className="font-medium text-zinc-700 underline-offset-4 hover:underline">
+              엑셀로 받기
+            </a>
+          </div>
         </div>
         <div className="mt-8">
           {featured.length > 0 ? (

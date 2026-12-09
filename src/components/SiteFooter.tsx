@@ -5,7 +5,7 @@ import { PUBLIC_NAV } from "./nav";
 /** 모든 페이지 공통 아래쪽 정보 */
 export function SiteFooter() {
   return (
-    <footer className="border-t border-zinc-200 bg-white">
+    <footer className="border-t border-zinc-200 bg-white print:hidden">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 text-sm text-zinc-500 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <p className="text-base font-extrabold tracking-widest text-navy">NULOOK</p>

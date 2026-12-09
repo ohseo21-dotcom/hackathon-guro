@@ -23,3 +23,16 @@ html {
 body {
   font-family: var(--font-sans);
 }
+
+/* 인쇄(라인시트 PDF): A4, 사진 배경색까지 인쇄 */
+@page {
+  size: A4;
+  margin: 12mm;
+}
+@media print {
+  html,
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
